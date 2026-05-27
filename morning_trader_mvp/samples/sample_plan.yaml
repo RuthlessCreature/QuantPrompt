@@ -1,0 +1,115 @@
+date: "2026-05-27"
+source_type: "full_market_review_to_plan"
+version: "1.0"
+market:
+  state: "分歧偏退潮 / 局部弱修复"
+  emotion_score: 46
+  risk_level: "medium_high"
+  cycle_stage: "分歧偏退潮 / 局部弱修复"
+  allowed_modes: ["只看核心", "趋势低吸"]
+  forbidden_modes: ["无脑追高", "后排补涨"]
+  max_total_position_pct: 40
+  global_no_trade_conditions:
+    - "最高标核按钮"
+sectors:
+  - name: "PCB/AI服务器硬件"
+    status: "active_mainline"
+    rank: 1
+    role: "第一主线"
+    strength: "strong_but_diverging"
+    front_stocks: ["宝鼎科技", "生益科技", "华塑控股"]
+    medium_stocks: ["沪电股份", "生益科技", "胜宏科技"]
+    benchmark_stocks: ["宝鼎科技", "生益科技", "沪电股份"]
+    confirm_conditions:
+      - "低位助攻股至少2只封板或强势晋级"
+    fail_conditions:
+      - "同板块涨停股炸板扩散"
+    trade_permission: "only_core_confirmed"
+    notes: "样例"
+stocks:
+  - code: null
+    name: "生益科技"
+    sector: "PCB/AI服务器硬件"
+    category: "executable"
+    role: "PCB容量核心 / 主线中军 / 二波观察"
+    setup: "趋势低吸或分歧转强半路"
+    allow_trade: true
+    no_trade_reason: ""
+    score: 72
+    max_position_pct: 10
+    auction_conditions:
+      strong:
+        - "竞价红盘"
+        - "PCB前排未被核"
+      normal:
+        - "竞价小幅高开或平开"
+      weak:
+        - "竞价低开且无承接"
+        - "PCB核心股集体走弱"
+    intraday_confirm_conditions:
+      buy:
+        - "9:30-9:35红盘承接"
+        - "PCB低位助攻至少2只走强"
+      hold:
+        - "维持红盘"
+      reduce:
+        - "冲高无量"
+      sell:
+        - "高开低走"
+    invalid_conditions:
+      - "高开低走"
+    action_if:
+      market_strong: "BUY_CONFIRM"
+      market_normal: "BUY_SMALL"
+      market_weak: "NO_TRADE"
+      sector_confirmed: "BUY_CONFIRM"
+      sector_failed: "NO_TRADE"
+      auction_strong: "WAIT"
+      auction_normal: "WAIT"
+      auction_weak: "NO_TRADE"
+      intraday_confirmed: "BUY_CONFIRM"
+      intraday_failed: "NO_TRADE"
+    watch_points:
+      - "是否红盘承接"
+    notes: "样例"
+    missing_fields: ["code"]
+  - code: null
+    name: "宝鼎科技"
+    sector: "PCB/AI服务器硬件"
+    category: "benchmark"
+    role: "PCB主线高度锚 / 情绪锚"
+    setup: "不追高，只用于判断PCB强弱与高标风险"
+    allow_trade: false
+    no_trade_reason: "不适合低吸追买"
+    score: 68
+    max_position_pct: 0
+    auction_conditions:
+      strong: ["竞价不被核"]
+      normal: []
+      weak: ["竞价被核"]
+    intraday_confirm_conditions:
+      buy: []
+      hold: ["用于判断PCB是否继续主线"]
+      reduce: []
+      sell: []
+    invalid_conditions: ["高开低走"]
+    action_if:
+      market_strong: "WAIT"
+      market_normal: "WAIT"
+      market_weak: "NO_TRADE"
+      sector_confirmed: "WAIT"
+      sector_failed: "NO_TRADE"
+      auction_strong: "WAIT"
+      auction_normal: "WAIT"
+      auction_weak: "NO_TRADE"
+      intraday_confirmed: "WAIT"
+      intraday_failed: "NO_TRADE"
+    watch_points: ["是否被核"]
+quality_gate:
+  stock_count: 2
+  has_global_risk_control: true
+  has_sector_confirm_conditions: true
+  has_stock_invalid_conditions: true
+  has_position_limits: true
+  has_no_trade_reasons: true
+  yaml_ready_for_python: true

@@ -1,0 +1,1065 @@
+date: "2026-05-27"
+source_type: "full_market_review_to_plan"
+version: "1.0"
+
+market:
+state: "高成交额下的结构性轮动，科技容量抱团，高位接力退潮，低位轮动"
+emotion_score: 46
+risk_level: "medium_high"
+cycle_stage: "分歧偏退潮 / 局部弱修复"
+allowed_modes:
+- "只看核心"
+- "趋势低吸"
+- "前排换手板"
+- "半路确认"
+forbidden_modes:
+- "普通打板"
+- "无脑追高"
+- "后排补涨"
+- "纯消息刺激"
+- "一致加速后的临盘追买"
+- "无板块确认的个股二波"
+- "弱转强失败票"
+max_total_position_pct: 40
+global_no_trade_conditions:
+- "最高标核按钮"
+- "高标跌停反馈继续扩散"
+- "炸板率继续升高"
+- "PCB核心高开低走"
+- "先进封装核心高开低走"
+- "指数不跌但全市场个股继续普跌"
+- "主线中军绿盘破位"
+- "低位助攻不足2只"
+- "昨日涨停反馈转弱"
+- "昨日炸板股继续大面"
+market_confirm_conditions:
+- "PCB或先进封装前排竞价不被核"
+- "PCB或先进封装中军红盘放量承接"
+- "主线低位助攻股至少2只走强"
+- "高标风险股不继续跌停扩散"
+- "开盘30分钟内主线前排与中军形成共振"
+market_fail_conditions:
+- "最高标开盘核按钮"
+- "宝鼎科技炸板并带崩PCB"
+- "生益科技或沪电股份高开低走"
+- "华天科技或新亚制程晋级失败并炸板"
+- "长电科技绿盘破位"
+- "利仁科技、四环生物、威龙股份继续跌停扩散"
+- "全市场亏钱效应继续扩散"
+
+sectors:
+
+* name: "PCB/AI服务器硬件"
+  status: "active_mainline"
+  rank: 1
+  role: "第一主线"
+  strength: "strong_but_diverging"
+  front_stocks:
+
+  * "宝鼎科技"
+  * "生益科技"
+  * "华塑控股"
+    medium_stocks:
+  * "沪电股份"
+  * "生益科技"
+  * "胜宏科技"
+    benchmark_stocks:
+  * "宝鼎科技"
+  * "生益科技"
+  * "沪电股份"
+    confirm_conditions:
+  * "宝鼎科技分歧后不被核"
+  * "生益科技红盘承接"
+  * "沪电股份红盘承接"
+  * "低位助攻股至少2只封板或强势晋级"
+  * "板块前排没有集中炸板"
+    fail_conditions:
+  * "宝鼎科技一致加速后炸板"
+  * "生益科技高开低走"
+  * "沪电股份高开低走"
+  * "低位助攻不足2只"
+  * "同板块涨停股炸板扩散"
+    trade_permission: "only_core_confirmed"
+    notes: "原文认定为第一主线，但连续交易后高开兑现风险高；只允许核心承接确认后的低吸或换手确认。"
+
+* name: "先进封装/国产芯片"
+  status: "active_secondary_mainline"
+  rank: 2
+  role: "第二主线"
+  strength: "medium_high_but_profit_taking"
+  front_stocks:
+
+  * "华天科技"
+  * "新亚制程"
+  * "三佳科技"
+    medium_stocks:
+  * "长电科技"
+  * "中芯国际"
+  * "华虹公司"
+    benchmark_stocks:
+  * "长电科技"
+  * "中芯国际"
+  * "华虹公司"
+    confirm_conditions:
+  * "华天科技换手晋级"
+  * "新亚制程或三佳科技至少一只晋级"
+  * "长电科技红盘放量承接"
+  * "中芯国际或华虹公司不绿盘破位"
+  * "板块低位补涨出现首板或2板"
+    fail_conditions:
+  * "华天科技高开低走"
+  * "新亚制程和三佳科技同时炸板"
+  * "长电科技绿盘破位"
+  * "板块中军集体走弱"
+  * "只有消息刺激没有涨停助攻"
+    trade_permission: "confirm_before_trade"
+    notes: "原文认定为第二主线，短线获利盘重；只允许分歧后转强，不允许高开追。"
+
+* name: "机器人/具身智能"
+  status: "rotation"
+  rank: 3
+  role: "轮动补涨"
+  strength: "medium"
+  front_stocks:
+
+  * "泰坦股份"
+  * "新亚制程"
+    medium_stocks:
+  * "歌尔股份"
+    benchmark_stocks:
+  * "歌尔股份"
+    confirm_conditions:
+  * "机器人前排竞价强"
+  * "开盘后前排不高开低走"
+  * "歌尔股份红盘承接"
+  * "低位补涨出现封板"
+    fail_conditions:
+  * "宇树影子股高开低走"
+  * "歌尔股份冲高回落"
+  * "板块无低位首板"
+  * "前排炸板"
+    trade_permission: "observe_only_unless_unique_front"
+    notes: "原文认定为轮动主线，不是第一主线；默认只观察。"
+
+* name: "有色/黄金/铝"
+  status: "defensive_rotation"
+  rank: 4
+  role: "防御与资源轮动"
+  strength: "medium"
+  front_stocks:
+
+  * "中国铝业"
+    medium_stocks:
+  * "中国铝业"
+    benchmark_stocks:
+  * "中国铝业"
+    confirm_conditions:
+  * "资源股不高开低走"
+  * "中国铝业红盘承接"
+  * "板块强于指数"
+    fail_conditions:
+  * "资源股一致高开兑现"
+  * "中国铝业冲高回落"
+  * "板块低位无助攻"
+    trade_permission: "observe_or_defensive_low_absorb_only"
+    notes: "原文定义为防御轮动，不作为主攻方向。"
+
+* name: "电力"
+  status: "defensive_rotation"
+  rank: 5
+  role: "防御方向"
+  strength: "medium"
+  front_stocks:
+
+  * "京能电力"
+    medium_stocks:
+  * "京能电力"
+    benchmark_stocks:
+  * "京能电力"
+    confirm_conditions:
+  * "电力板块逆势走强"
+  * "京能电力红盘承接"
+  * "指数或科技方向分歧时资金回流防御"
+    fail_conditions:
+  * "京能电力绿盘走弱"
+  * "电力无低位助攻"
+  * "科技主线虹吸导致防御失效"
+    trade_permission: "observe_only"
+    notes: "原文定义为防御或容量轮动；不作为早盘主动进攻方向。"
+
+* name: "商业航天/算力租赁/光通信后排"
+  status: "avoid"
+  rank: 6
+  role: "退潮方向"
+  strength: "weak"
+  front_stocks: []
+  medium_stocks: []
+  benchmark_stocks:
+
+  * "大普微"
+    confirm_conditions: []
+    fail_conditions:
+  * "前期强势股继续补跌"
+  * "后排无承接"
+  * "高位风险扩散"
+    trade_permission: "no_trade"
+    notes: "原文明确为暂放弃方向，不参与。"
+
+stocks:
+
+* code: null
+  name: "生益科技"
+  sector: "PCB/AI服务器硬件"
+  category: "executable"
+  role: "PCB容量核心 / 主线中军 / 二波观察"
+  setup: "趋势低吸或分歧转强半路"
+  allow_trade: true
+  no_trade_reason: ""
+  score: 72
+  max_position_pct: 10
+  key_prices:
+  support: []
+  resistance: []
+  stop_loss: null
+  strong_weak_line: null
+  auction_conditions:
+  strong:
+  - "竞价红盘"
+  - "竞价未出现明显抛压"
+  - "PCB前排未被核"
+  normal:
+  - "竞价小幅高开或平开"
+  - "开盘前PCB中军未集体走弱"
+  weak:
+  - "竞价低开且无承接"
+  - "PCB核心股集体走弱"
+  - "宝鼎科技竞价被核"
+  intraday_confirm_conditions:
+  buy:
+  - "9:30-9:35红盘承接"
+  - "分时回落不破开盘关键承接区"
+  - "沪电股份或宝鼎科技至少一只强于指数"
+  - "PCB低位助攻至少2只走强"
+  hold:
+  - "维持红盘"
+  - "分时均线附近有承接"
+  - "PCB板块前排未集中炸板"
+  reduce:
+  - "冲高无量"
+  - "板块助攻减少"
+  - "沪电股份转弱"
+  sell:
+  - "高开低走"
+  - "跌破前日低点"
+  - "PCB板块炸板扩散"
+  invalid_conditions:
+
+  * "高开低走"
+  * "跌破前日低点"
+  * "PCB低位助攻不足2只"
+  * "沪电股份和宝鼎科技同时走弱"
+  * "市场最高标核按钮扩散"
+    action_if:
+    market_strong: "BUY_CONFIRM"
+    market_normal: "BUY_SMALL"
+    market_weak: "NO_TRADE"
+    sector_confirmed: "BUY_CONFIRM"
+    sector_failed: "NO_TRADE"
+    auction_strong: "WAIT"
+    auction_normal: "WAIT"
+    auction_weak: "NO_TRADE"
+    intraday_confirmed: "BUY_CONFIRM"
+    intraday_failed: "NO_TRADE"
+    watch_points:
+  * "是否红盘承接"
+  * "是否带动PCB中军"
+  * "是否出现分歧转强"
+  * "PCB低位助攻数量"
+    notes: "原文给出可观察、趋势低吸/半路、仓位上限10%；关键价格原文未提供。"
+    missing_fields:
+  * "code"
+  * "support"
+  * "resistance"
+  * "stop_loss"
+  * "strong_weak_line"
+
+* code: null
+  name: "华天科技"
+  sector: "先进封装/国产芯片"
+  category: "executable"
+  role: "先进封装前排 / 二波观察"
+  setup: "前排换手板或分歧转强小仓确认"
+  allow_trade: true
+  no_trade_reason: ""
+  score: 70
+  max_position_pct: 8
+  key_prices:
+  support: []
+  resistance: []
+  stop_loss: null
+  strong_weak_line: null
+  auction_conditions:
+  strong:
+  - "竞价不被核"
+  - "竞价强于先进封装板块平均"
+  - "新亚制程或三佳科技至少一只竞价不弱"
+  normal:
+  - "竞价平开或小幅高开"
+  - "长电科技未明显走弱"
+  weak:
+  - "竞价低开且无承接"
+  - "新亚制程和三佳科技同时弱"
+  - "长电科技竞价走弱"
+  intraday_confirm_conditions:
+  buy:
+  - "9:30-9:35换手后向上"
+  - "先进封装至少2只助攻股走强"
+  - "长电科技红盘承接"
+  - "前排未出现集中炸板"
+  hold:
+  - "封板后不反复炸板"
+  - "长电科技维持红盘"
+  - "板块低位补涨继续存在"
+  reduce:
+  - "冲高无量"
+  - "板块助攻不足"
+  - "新亚制程或三佳科技炸板"
+  sell:
+  - "高开低走"
+  - "反包失败"
+  - "跌破前一日低点"
+  invalid_conditions:
+
+  * "华天科技高开低走"
+  * "长电科技绿盘破位"
+  * "新亚制程和三佳科技同时炸板"
+  * "先进封装低位无助攻"
+  * "市场总情绪退潮扩散"
+    action_if:
+    market_strong: "BUY_SMALL"
+    market_normal: "WAIT"
+    market_weak: "NO_TRADE"
+    sector_confirmed: "BUY_SMALL"
+    sector_failed: "NO_TRADE"
+    auction_strong: "WAIT"
+    auction_normal: "WAIT"
+    auction_weak: "NO_TRADE"
+    intraday_confirmed: "BUY_SMALL"
+    intraday_failed: "NO_TRADE"
+    watch_points:
+  * "是否2进3确认"
+  * "长电科技是否红盘放量"
+  * "新亚制程和三佳科技反馈"
+  * "先进封装低位助攻数量"
+    notes: "原文给出小仓观察、前排换手板、仓位上限8%；关键价格原文未提供。"
+    missing_fields:
+  * "code"
+  * "support"
+  * "resistance"
+  * "stop_loss"
+  * "strong_weak_line"
+
+* code: null
+  name: "沪电股份"
+  sector: "PCB/AI服务器硬件"
+  category: "executable"
+  role: "PCB容量中军 / 板块强弱核心判断股"
+  setup: "趋势低吸，仅在板块确认后执行"
+  allow_trade: true
+  no_trade_reason: ""
+  score: null
+  max_position_pct: 8
+  key_prices:
+  support: []
+  resistance: []
+  stop_loss: null
+  strong_weak_line: null
+  auction_conditions:
+  strong:
+  - "竞价红盘"
+  - "竞价强于指数"
+  - "PCB前排不被核"
+  normal:
+  - "竞价平开"
+  - "生益科技不弱"
+  weak:
+  - "竞价低开"
+  - "开盘前PCB中军集体走弱"
+  - "宝鼎科技被核"
+  intraday_confirm_conditions:
+  buy:
+  - "9:30-9:35红盘放量承接"
+  - "生益科技同步不弱"
+  - "PCB低位助攻至少2只走强"
+  hold:
+  - "维持红盘"
+  - "分时均线有承接"
+  - "PCB板块没有炸板扩散"
+  reduce:
+  - "冲高无量"
+  - "生益科技转弱"
+  - "板块低位助攻不足"
+  sell:
+  - "高开低走"
+  - "绿盘破位"
+  - "PCB核心集体走弱"
+  invalid_conditions:
+
+  * "高开低走"
+  * "绿盘破位"
+  * "生益科技同步走弱"
+  * "宝鼎科技炸板带崩板块"
+  * "PCB低位助攻不足2只"
+    action_if:
+    market_strong: "BUY_SMALL"
+    market_normal: "WAIT"
+    market_weak: "NO_TRADE"
+    sector_confirmed: "BUY_SMALL"
+    sector_failed: "NO_TRADE"
+    auction_strong: "WAIT"
+    auction_normal: "WAIT"
+    auction_weak: "NO_TRADE"
+    intraday_confirmed: "BUY_SMALL"
+    intraday_failed: "NO_TRADE"
+    watch_points:
+  * "是否红盘放量承接"
+  * "是否强于指数"
+  * "是否与生益科技形成中军共振"
+  * "是否出现高开低走"
+    notes: "原文定义为PCB容量核心，适合判断板块强弱和低吸；未给具体评分。"
+    missing_fields:
+  * "code"
+  * "score"
+  * "support"
+  * "resistance"
+  * "stop_loss"
+  * "strong_weak_line"
+
+* code: null
+  name: "长电科技"
+  sector: "先进封装/国产芯片"
+  category: "executable"
+  role: "先进封装中军 / 板块强弱确认股"
+  setup: "红盘放量后半路确认"
+  allow_trade: true
+  no_trade_reason: ""
+  score: null
+  max_position_pct: 8
+  key_prices:
+  support: []
+  resistance: []
+  stop_loss: null
+  strong_weak_line: null
+  auction_conditions:
+  strong:
+  - "竞价红盘"
+  - "竞价强于指数"
+  - "华天科技竞价不弱"
+  normal:
+  - "竞价平开"
+  - "先进封装前排未被核"
+  weak:
+  - "竞价低开"
+  - "华天科技或新亚制程竞价弱"
+  - "中芯国际或华虹公司走弱"
+  intraday_confirm_conditions:
+  buy:
+  - "9:30-9:35红盘放量"
+  - "华天科技或新亚制程至少一只强势"
+  - "先进封装低位助攻出现"
+  hold:
+  - "维持红盘"
+  - "板块前排晋级未失败"
+  - "中芯国际或华虹公司不破位"
+  reduce:
+  - "冲高无量"
+  - "前排炸板"
+  - "板块低位无助攻"
+  sell:
+  - "绿盘破位"
+  - "华天科技高开低走"
+  - "先进封装集体走弱"
+  invalid_conditions:
+
+  * "绿盘破位"
+  * "华天科技高开低走"
+  * "新亚制程和三佳科技同时炸板"
+  * "先进封装无低位助攻"
+  * "市场退潮扩散"
+    action_if:
+    market_strong: "BUY_SMALL"
+    market_normal: "WAIT"
+    market_weak: "NO_TRADE"
+    sector_confirmed: "BUY_SMALL"
+    sector_failed: "NO_TRADE"
+    auction_strong: "WAIT"
+    auction_normal: "WAIT"
+    auction_weak: "NO_TRADE"
+    intraday_confirmed: "BUY_SMALL"
+    intraday_failed: "NO_TRADE"
+    watch_points:
+  * "是否红盘放量"
+  * "是否确认先进封装板块强度"
+  * "华天科技反馈"
+  * "新亚制程反馈"
+    notes: "原文定义为先进封装中军，参与方式为半路确认；未给具体评分。"
+    missing_fields:
+  * "code"
+  * "score"
+  * "support"
+  * "resistance"
+  * "stop_loss"
+  * "strong_weak_line"
+
+* code: null
+  name: "新亚制程"
+  sector: "先进封装/机器人"
+  category: "observe"
+  role: "2板前排 / 板块确认股"
+  setup: "只用于确认先进封装或机器人前排强度"
+  allow_trade: false
+  no_trade_reason: "原文虽给小仓确认但同时强调接力降级；该股兼具多题材属性，需先观察是否真正带动板块，不作为默认低吸执行标的。"
+  score: null
+  max_position_pct: 0
+  key_prices:
+  support: []
+  resistance: []
+  stop_loss: null
+  strong_weak_line: null
+  auction_conditions:
+  strong:
+  - "竞价强于同梯队"
+  - "华天科技不弱"
+  - "先进封装或机器人低位助攻出现"
+  normal:
+  - "竞价平开"
+  - "未出现明显抛压"
+  weak:
+  - "竞价低开"
+  - "华天科技走弱"
+  - "同梯队三佳科技走弱"
+  intraday_confirm_conditions:
+  buy: []
+  hold:
+  - "用于观察是否晋级3板"
+  - "用于观察是否带动板块"
+  reduce: []
+  sell: []
+  invalid_conditions:
+
+  * "炸板"
+  * "高开低走"
+  * "不能带动先进封装或机器人"
+  * "华天科技和长电科技走弱"
+    action_if:
+    market_strong: "WAIT"
+    market_normal: "WAIT"
+    market_weak: "NO_TRADE"
+    sector_confirmed: "WAIT"
+    sector_failed: "NO_TRADE"
+    auction_strong: "WAIT"
+    auction_normal: "WAIT"
+    auction_weak: "NO_TRADE"
+    intraday_confirmed: "WAIT"
+    intraday_failed: "NO_TRADE"
+    watch_points:
+  * "是否晋级3板"
+  * "是否带动先进封装"
+  * "是否带动机器人"
+  * "是否炸板"
+    notes: "原文列为前排观察和小仓确认，但本计划按低吸风格降级为observe。"
+    missing_fields:
+  * "code"
+  * "score"
+  * "support"
+  * "resistance"
+  * "stop_loss"
+  * "strong_weak_line"
+
+* code: null
+  name: "宝鼎科技"
+  sector: "PCB/AI服务器硬件"
+  category: "benchmark"
+  role: "PCB主线高度锚 / 情绪锚"
+  setup: "不追高，只用于判断PCB强弱与高标风险"
+  allow_trade: false
+  no_trade_reason: "原文明确风险大于舒适买点，且连续高位后不适合低吸风格追买。"
+  score: 68
+  max_position_pct: 0
+  key_prices:
+  support: []
+  resistance: []
+  stop_loss: null
+  strong_weak_line: null
+  auction_conditions:
+  strong:
+  - "竞价不被核"
+  - "开盘后分歧承接"
+  - "PCB前排未走弱"
+  normal:
+  - "竞价平开或小幅高开"
+  - "未出现明显砸盘"
+  weak:
+  - "竞价被核"
+  - "一致加速后抛压明显"
+  - "PCB中军竞价走弱"
+  intraday_confirm_conditions:
+  buy: []
+  hold:
+  - "用于判断PCB是否继续主线"
+  - "用于判断高位风险是否扩散"
+  reduce: []
+  sell: []
+  invalid_conditions:
+
+  * "一致加速后炸板"
+  * "高开低走"
+  * "带崩PCB板块"
+  * "生益科技和沪电股份同步走弱"
+    action_if:
+    market_strong: "WAIT"
+    market_normal: "WAIT"
+    market_weak: "NO_TRADE"
+    sector_confirmed: "WAIT"
+    sector_failed: "NO_TRADE"
+    auction_strong: "WAIT"
+    auction_normal: "WAIT"
+    auction_weak: "NO_TRADE"
+    intraday_confirmed: "WAIT"
+    intraday_failed: "NO_TRADE"
+    watch_points:
+  * "是否被核"
+  * "是否分歧回封"
+  * "是否带动PCB"
+  * "是否炸板扩散"
+    notes: "原文称其为主线高度锚，但不追加速；本计划列为benchmark。"
+    missing_fields:
+  * "code"
+  * "support"
+  * "resistance"
+  * "stop_loss"
+  * "strong_weak_line"
+
+* code: null
+  name: "华塑控股"
+  sector: "PCB/AI服务器硬件"
+  category: "observe"
+  role: "PCB低位助攻 / 2板观察"
+  setup: "只用于确认PCB低位补涨强度"
+  allow_trade: false
+  no_trade_reason: "原文定义为低位助攻，不是核心低吸标的；后排补涨原则上不交易。"
+  score: null
+  max_position_pct: 0
+  key_prices:
+  support: []
+  resistance: []
+  stop_loss: null
+  strong_weak_line: null
+  auction_conditions:
+  strong:
+  - "竞价强于PCB低位股"
+  - "宝鼎科技不弱"
+  - "生益科技或沪电股份红盘"
+  normal:
+  - "竞价平开"
+  - "未被核"
+  weak:
+  - "竞价低开"
+  - "PCB核心弱"
+  - "同板块低位无助攻"
+  intraday_confirm_conditions:
+  buy: []
+  hold:
+  - "用于确认PCB低位助攻数量"
+  - "用于观察是否2进3"
+  reduce: []
+  sell: []
+  invalid_conditions:
+
+  * "炸板"
+  * "高开低走"
+  * "无法带动PCB低位补涨"
+  * "PCB核心中军走弱"
+    action_if:
+    market_strong: "WAIT"
+    market_normal: "WAIT"
+    market_weak: "NO_TRADE"
+    sector_confirmed: "WAIT"
+    sector_failed: "NO_TRADE"
+    auction_strong: "WAIT"
+    auction_normal: "WAIT"
+    auction_weak: "NO_TRADE"
+    intraday_confirmed: "WAIT"
+    intraday_failed: "NO_TRADE"
+    watch_points:
+  * "是否2进3"
+  * "是否作为PCB低位助攻"
+  * "是否出现炸板"
+    notes: "原文用于低位助攻确认；按交易风格不设执行。"
+    missing_fields:
+  * "code"
+  * "score"
+  * "support"
+  * "resistance"
+  * "stop_loss"
+  * "strong_weak_line"
+
+* code: null
+  name: "京能电力"
+  sector: "电力"
+  category: "benchmark"
+  role: "防御容量锚 / 电力观察股"
+  setup: "只用于判断防御轮动，不主动交易"
+  allow_trade: false
+  no_trade_reason: "原文认定为防御轮动方向，非主攻主线；二波评分仅60，偏超跌反抽。"
+  score: 60
+  max_position_pct: 0
+  key_prices:
+  support: []
+  resistance: []
+  stop_loss: null
+  strong_weak_line: null
+  auction_conditions:
+  strong:
+  - "竞价红盘"
+  - "科技方向分歧时逆势"
+  - "电力板块有助攻"
+  normal:
+  - "竞价平开"
+  - "电力板块未明显走弱"
+  weak:
+  - "竞价低开"
+  - "电力板块无助攻"
+  - "科技主线虹吸"
+  intraday_confirm_conditions:
+  buy: []
+  hold:
+  - "用于判断防御资金是否回流"
+  - "用于判断电力是否逆势"
+  reduce: []
+  sell: []
+  invalid_conditions:
+
+  * "绿盘走弱"
+  * "电力无低位助攻"
+  * "科技主线虹吸导致防御失效"
+    action_if:
+    market_strong: "WAIT"
+    market_normal: "WAIT"
+    market_weak: "WAIT"
+    sector_confirmed: "WAIT"
+    sector_failed: "NO_TRADE"
+    auction_strong: "WAIT"
+    auction_normal: "WAIT"
+    auction_weak: "NO_TRADE"
+    intraday_confirmed: "WAIT"
+    intraday_failed: "NO_TRADE"
+    watch_points:
+  * "科技分歧时是否逆势"
+  * "是否有电力助攻"
+  * "是否只是防御轮动"
+    notes: "原文只给防御低吸/观察，不作为核心执行。"
+    missing_fields:
+  * "code"
+  * "support"
+  * "resistance"
+  * "stop_loss"
+  * "strong_weak_line"
+
+* code: null
+  name: "中国铝业"
+  sector: "有色/黄金/铝"
+  category: "benchmark"
+  role: "资源防御中军 / 有色观察股"
+  setup: "只用于判断有色轮动强弱"
+  allow_trade: false
+  no_trade_reason: "原文定义为防御与资源轮动，且提示不追一致、等回落；未给明确个股买点。"
+  score: null
+  max_position_pct: 0
+  key_prices:
+  support: []
+  resistance: []
+  stop_loss: null
+  strong_weak_line: null
+  auction_conditions:
+  strong:
+  - "竞价红盘"
+  - "资源方向强于指数"
+  - "有色板块未高开兑现"
+  normal:
+  - "竞价平开"
+  - "资源股分化但未退潮"
+  weak:
+  - "竞价高开后抛压大"
+  - "资源股一致兑现"
+  - "中国铝业冲高回落"
+  intraday_confirm_conditions:
+  buy: []
+  hold:
+  - "用于判断资源防御方向是否成立"
+  - "用于判断高开是否兑现"
+  reduce: []
+  sell: []
+  invalid_conditions:
+
+  * "高开兑现"
+  * "冲高回落"
+  * "板块低位无助攻"
+  * "资源方向弱于指数"
+    action_if:
+    market_strong: "WAIT"
+    market_normal: "WAIT"
+    market_weak: "WAIT"
+    sector_confirmed: "WAIT"
+    sector_failed: "NO_TRADE"
+    auction_strong: "WAIT"
+    auction_normal: "WAIT"
+    auction_weak: "NO_TRADE"
+    intraday_confirmed: "WAIT"
+    intraday_failed: "NO_TRADE"
+    watch_points:
+  * "是否高开兑现"
+  * "是否强于指数"
+  * "是否确认有色防御轮动"
+    notes: "原文只作为资源轮动与防御方向，不纳入可执行池。"
+    missing_fields:
+  * "code"
+  * "score"
+  * "support"
+  * "resistance"
+  * "stop_loss"
+  * "strong_weak_line"
+
+* code: null
+  name: "利仁科技"
+  sector: "前高标/情绪"
+  category: "forbidden"
+  role: "旧周期最高标 / 风险锚"
+  setup: "禁止交易"
+  allow_trade: false
+  no_trade_reason: "原文明确连续跌停反馈，属于风险股/过气高标，不能做二波幻想。"
+  score: 25
+  max_position_pct: 0
+  key_prices:
+  support: []
+  resistance: []
+  stop_loss: null
+  strong_weak_line: null
+  auction_conditions:
+  strong:
+  - "原文未提供可交易强条件"
+  normal:
+  - "原文未提供可交易正常条件"
+  weak:
+  - "继续跌停"
+  - "竞价被核"
+  - "冲高无量"
+  intraday_confirm_conditions:
+  buy: []
+  hold:
+  - "只用于判断高标风险是否扩散"
+  reduce: []
+  sell: []
+  invalid_conditions:
+
+  * "继续跌停"
+  * "冲高无量"
+  * "无板块回流"
+  * "市场最高标核按钮扩散"
+    action_if:
+    market_strong: "NO_TRADE"
+    market_normal: "NO_TRADE"
+    market_weak: "NO_TRADE"
+    sector_confirmed: "NO_TRADE"
+    sector_failed: "NO_TRADE"
+    auction_strong: "NO_TRADE"
+    auction_normal: "NO_TRADE"
+    auction_weak: "NO_TRADE"
+    intraday_confirmed: "NO_TRADE"
+    intraday_failed: "NO_TRADE"
+    watch_points:
+  * "是否继续跌停"
+  * "是否扩散高标亏钱效应"
+  * "是否影响接力情绪"
+    notes: "原文明确放弃。"
+    missing_fields:
+  * "code"
+  * "support"
+  * "resistance"
+  * "stop_loss"
+  * "strong_weak_line"
+
+* code: null
+  name: "威龙股份"
+  sector: "前高标/情绪"
+  category: "forbidden"
+  role: "退位龙头 / 风险锚"
+  setup: "禁止交易"
+  allow_trade: false
+  no_trade_reason: "原文明确为退位龙头、超跌反抽，不按二波处理。"
+  score: 35
+  max_position_pct: 0
+  key_prices:
+  support: []
+  resistance: []
+  stop_loss: null
+  strong_weak_line: null
+  auction_conditions:
+  strong:
+  - "原文未提供可交易强条件"
+  normal:
+  - "原文未提供可交易正常条件"
+  weak:
+  - "跌停"
+  - "竞价被核"
+  - "无承接"
+  intraday_confirm_conditions:
+  buy: []
+  hold:
+  - "只用于判断旧高标风险是否继续释放"
+  reduce: []
+  sell: []
+  invalid_conditions:
+
+  * "跌停"
+  * "无承接"
+  * "冲高无量"
+  * "不能带动板块"
+    action_if:
+    market_strong: "NO_TRADE"
+    market_normal: "NO_TRADE"
+    market_weak: "NO_TRADE"
+    sector_confirmed: "NO_TRADE"
+    sector_failed: "NO_TRADE"
+    auction_strong: "NO_TRADE"
+    auction_normal: "NO_TRADE"
+    auction_weak: "NO_TRADE"
+    intraday_confirmed: "NO_TRADE"
+    intraday_failed: "NO_TRADE"
+    watch_points:
+  * "是否继续杀跌"
+  * "是否影响接力情绪"
+    notes: "原文明确不参与。"
+    missing_fields:
+  * "code"
+  * "support"
+  * "resistance"
+  * "stop_loss"
+  * "strong_weak_line"
+
+* code: null
+  name: "四环生物"
+  sector: "摘帽/情绪"
+  category: "forbidden"
+  role: "高标退潮锚 / 风险股"
+  setup: "禁止交易"
+  allow_trade: false
+  no_trade_reason: "原文明确跌停反馈，属于风险股，二波评分20。"
+  score: 20
+  max_position_pct: 0
+  key_prices:
+  support: []
+  resistance: []
+  stop_loss: null
+  strong_weak_line: null
+  auction_conditions:
+  strong:
+  - "原文未提供可交易强条件"
+  normal:
+  - "原文未提供可交易正常条件"
+  weak:
+  - "继续跌停"
+  - "竞价被核"
+  - "高标风险扩散"
+  intraday_confirm_conditions:
+  buy: []
+  hold:
+  - "只用于判断退潮是否扩散"
+  reduce: []
+  sell: []
+  invalid_conditions:
+
+  * "继续跌停"
+  * "无承接"
+  * "影响高标情绪"
+  * "接力亏钱效应扩散"
+    action_if:
+    market_strong: "NO_TRADE"
+    market_normal: "NO_TRADE"
+    market_weak: "NO_TRADE"
+    sector_confirmed: "NO_TRADE"
+    sector_failed: "NO_TRADE"
+    auction_strong: "NO_TRADE"
+    auction_normal: "NO_TRADE"
+    auction_weak: "NO_TRADE"
+    intraday_confirmed: "NO_TRADE"
+    intraday_failed: "NO_TRADE"
+    watch_points:
+  * "是否继续跌停"
+  * "是否扩散退潮"
+  * "是否压制连板接力"
+    notes: "原文明确不参与，只作为风险锚。"
+    missing_fields:
+  * "code"
+  * "support"
+  * "resistance"
+  * "stop_loss"
+  * "strong_weak_line"
+
+morning_checklist:
+before_925:
+- "确认总仓位上限默认不超过40%"
+- "确认只处理PCB、先进封装两个主攻方向"
+- "确认机器人、有色、电力只作为轮动或防御观察"
+- "确认利仁科技、威龙股份、四环生物禁止交易"
+- "确认所有后排补涨禁止主动买入"
+at_925:
+- "检查最高标是否被核"
+- "检查宝鼎科技是否被核"
+- "检查生益科技、沪电股份是否红盘或至少不弱"
+- "检查华天科技、新亚制程、长电科技是否不弱"
+- "检查PCB和先进封装是否已有低位助攻"
+from_930_to_935:
+- "若PCB中军红盘承接且低位助攻至少2只，允许生益科技或沪电股份进入BUY_SMALL或BUY_CONFIRM流程"
+- "若先进封装前排换手向上且长电科技红盘，允许华天科技或长电科技进入BUY_SMALL流程"
+- "若高标核按钮扩散，所有executable降级为NO_TRADE"
+- "若核心高开低走，所有同板块交易降级为NO_TRADE"
+after_940:
+- "只保留已确认的核心仓位"
+- "冲高无量执行REDUCE"
+- "板块助攻消失执行REDUCE"
+- "核心破位或高开低走执行SELL"
+- "未确认方向继续WAIT，不补票、不追后排"
+
+human_action_summary:
+executable:
+- "生益科技"
+- "华天科技"
+- "沪电股份"
+- "长电科技"
+observe:
+- "新亚制程"
+- "华塑控股"
+benchmark:
+- "宝鼎科技"
+- "京能电力"
+- "中国铝业"
+forbidden:
+- "利仁科技"
+- "威龙股份"
+- "四环生物"
+priority_next_morning:
+- "先看最高标是否核按钮"
+- "再看宝鼎科技是否带崩PCB"
+- "再看生益科技、沪电股份是否红盘承接"
+- "再看华天科技、长电科技是否确认先进封装"
+- "最后看低位助攻是否达到至少2只"
+
+quality_gate:
+stock_count: 12
+has_global_risk_control: true
+has_sector_confirm_conditions: true
+has_stock_invalid_conditions: true
+has_position_limits: true
+has_no_trade_reasons: true
+yaml_ready_for_python: true
