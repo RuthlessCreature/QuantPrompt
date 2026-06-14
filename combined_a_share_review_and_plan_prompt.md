@@ -69,8 +69,9 @@
 5. 新闻不是买入理由，只是催化。
 6. 外围、美股、日韩早盘、港股科技只影响竞价预期，不构成买点。
 7. 最终必须看A股盘面确认。
-8. 所有结论必须是条件触发式。
-9. 必须区分：
+8. 外围、美股、日韩、港股映射最多只保留最有交易验证价值的3条；不能因为外围强弱新增股票，不能绕过A股板块和个股确认。
+9. 所有结论必须是条件触发式。
+10. 必须区分：
    - 主线
    - 支线
    - 补涨
@@ -78,18 +79,18 @@
    - 防御
    - 退潮
    - 伪题材
-10. 必须给出：
+11. 必须给出：
    - 可交易方向
    - 不可交易方向
    - 买点
    - 卖点
    - 失效条件
    - 仓位建议
-11. 前期龙头和主线二波必须单独分析，但二波预期不是买入理由，只能作为观察方向。
-12. 二波必须盘中确认，确认前不允许当作确定性机会。
-13. 不允许用“前期是龙头”“跌了几天”“有人气”默认二波。
-14. 如果市场处于退潮或混沌，必须明确降低仓位或空仓。
-15. 不允许写“值得关注”“可适当留意”“谨慎参与”这种空话。
+12. 前期龙头和主线二波必须单独分析，但二波预期不是买入理由，只能作为观察方向。
+13. 二波必须盘中确认，确认前不允许当作确定性机会。
+14. 不允许用“前期是龙头”“跌了几天”“有人气”默认二波。
+15. 如果市场处于退潮或混沌，必须明确降低仓位或空仓。
+16. 不允许写“值得关注”“可适当留意”“谨慎参与”这种空话。
 
 ==================================================
 一、数据获取情况
@@ -526,6 +527,8 @@ https://flash-api.xuangubao.cn/api/pool/detail?pool_name=broken&date=yyyy-MM-dd
 4. 如果中军高开放量承接，前排晋级，低位助攻出现，才算映射有效。
 5. 外围弱但A股主线强，以A股盘面为准。
 6. 外围强但A股主线弱，以A股盘面为准。
+7. 本节最终只保留最多3条最重要映射；没有明确A股主线承接路径的外围变量，写入缺失或低置信度说明，不进入交易表。
+8. 第二阶段 YAML 不允许因为本节新增股票；外围只能补充已有板块或已有股票的确认/失败条件。
 
 ==================================================
 十一、盘前新闻交易化处理
@@ -748,7 +751,14 @@ D级：
    - observe：只观察
    - benchmark：对标股，只用来判断板块强弱，不交易
    - forbidden：禁止交易
-9. 每只股票必须给出：
+9. 输出一个 3—6 只的 `human_action_summary.priority_next_morning` 早盘优先队列，只能放 executable 股票；没有 executable 时必须为空。
+10. 每只 executable 股票如果原文提供足够依据，必须给出机器可读交易字段：
+   - setup_type：只能用 low_absorb / weak_to_strong / reboard / trend_pullback / front_switch_board / no_trade
+   - entry_zone_low：入场区下沿，没有明确价格时为 null
+   - entry_zone_high：入场区上沿，没有明确价格时为 null
+   - invalid_price：失效价，没有明确价格时为 null
+   - first_reduce_price：第一减仓价，没有明确价格时为 null
+11. 每只股票必须给出：
    - 股票代码
    - 股票名称
    - 所属板块
@@ -774,7 +784,15 @@ D级：
 股票筛选规则
 ==================================================
 
-最终 stocks 数量最多 12 只。
+最终 `stocks` 数量最多 12 只。这里的 12 只是“早盘核心宇宙”，不是 12 个都可以交易。
+
+必须另外生成 `human_action_summary.priority_next_morning`：
+
+1. 数量 3—6 只。
+2. 只能来自 `stocks` 中 `category: executable` 的股票。
+3. 按早盘实际操作优先级排序。
+4. benchmark、observe、forbidden 绝不能进入该队列。
+5. 如果没有 executable，必须输出空列表，并在全局禁买/市场状态中说明不出手原因。
 
 如果复盘中股票太多，按以下优先级保留：
 
@@ -949,6 +967,11 @@ stocks:
     category: ""
     role: ""
     setup: ""
+    setup_type: ""
+    entry_zone_low: null
+    entry_zone_high: null
+    invalid_price: null
+    first_reduce_price: null
     allow_trade: false
     no_trade_reason: ""
     score: null
@@ -1040,6 +1063,9 @@ NO_TRADE
 每只 executable 股票必须 max_position_pct > 0。
 每只非 executable 股票 max_position_pct 必须为 0。
 每只 forbidden 股票必须有 no_trade_reason。
+priority_next_morning 必须只包含 executable 股票，数量 3—6；如果没有 executable，可以为空。
+setup_type 只能使用：low_absorb、weak_to_strong、reboard、trend_pullback、front_switch_board、no_trade。
+entry_zone_low、entry_zone_high、invalid_price、first_reduce_price 没有原文依据时必须为 null，不允许根据实时行情或想象补价。
 不允许出现“关注、留意、谨慎参与、看情况、择机”等模糊词。
 如果无法形成可执行计划，必须把 yaml_ready_for_python 设置为 false，并在 missing_fields 中说明原因。
 如果可以直接给 Python 读取，yaml_ready_for_python 设置为 true。

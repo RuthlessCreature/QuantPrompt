@@ -1,4 +1,4 @@
-import type { DailyBar, Decision, LiveOpportunity, Plan, PoolSnapshot, PoolStock, StatusResult, StockLiveContext } from "./types";
+import type { Category, DailyBar, Decision, LiveOpportunity, Plan, PoolSnapshot, PoolStock, StatusResult, StockLiveContext, StockPlan } from "./types";
 import { esc, namesMatch, quoteOpenGapPct, uniq } from "./util";
 
 const ACTION_ORDER = ["SELL", "REDUCE", "BUY_CONFIRM", "BUY_SMALL", "HOLD", "WAIT", "NO_TRADE"];
@@ -39,7 +39,7 @@ export function renderDashboard(result: StatusResult, plan: Plan, refresh: numbe
       </section>
       ${dashboardSubtabs(activeTab, result.selected_date, refresh)}
       <main class="dashboard-main" data-dashboard-main>
-        ${dashboardPanel(activeTab, result)}
+        ${dashboardPanel(activeTab, result, plan)}
         <aside class="side-panel" data-side-panel>
           <button type="button" class="side-toggle" data-side-toggle aria-expanded="true" title="折叠侧栏"><span data-side-toggle-text>折叠</span></button>
           <div class="side-panel-content">${sidePanel(plan, result)}</div>
@@ -168,10 +168,10 @@ function dashboardSubtabs(active: "plan" | "live" | "data", date: string, refres
   return `<nav class="dashboard-subtabs">${item("plan", "Plan 执行")}${item("live", "Live 雷达")}${item("data", "情绪数据")}</nav>`;
 }
 
-function dashboardPanel(active: "plan" | "live" | "data", result: StatusResult): string {
+function dashboardPanel(active: "plan" | "live" | "data", result: StatusResult, plan: Plan): string {
   if (active === "live") return liveRadarPanel(result);
   if (active === "data") return emotionDataPanel(result);
-  return `<section class="table-panel plan-panel"><div class="decision-wrap">${enhancedDecisionTable(result.decisions, result.live.pool, result.live.fallback_pool, result.live.stock_context, result.live.plan_opportunities || [], result.selected_date)}</div></section>`;
+  return `<section class="table-panel plan-panel"><div class="decision-wrap">${enhancedDecisionTable(result.decisions, result.live.pool, result.live.fallback_pool, result.live.stock_context, result.live.plan_opportunities || [], result.selected_date, plan)}</div></section>`;
 }
 
 function liveRadarPanel(result: StatusResult): string {
@@ -353,13 +353,15 @@ function enhancedDecisionTable(
   fallbackPool: PoolSnapshot | null,
   contexts: Record<string, StockLiveContext>,
   opportunities: LiveOpportunity[],
-  selectedDate: string
+  selectedDate: string,
+  plan: Plan
 ): string {
   const ordered = [...decisions].sort((a, b) => (ACTION_ORDER.indexOf(a.action) - ACTION_ORDER.indexOf(b.action)) || a.name.localeCompare(b.name, "zh-CN"));
   const oppByName = new Map(opportunities.map((x) => [x.name, x]));
+  const stockByName = new Map(plan.stocks.map((x) => [x.name, x]));
   return `<table class="decision-table decision-table-enhanced">
-    <thead><tr><th>动作</th><th>标的</th><th>板块</th><th>板态</th><th>价格</th><th>涨跌</th><th>Gap</th><th>仓位</th><th>买点</th><th>低吸区</th><th>距区</th><th>VWAP</th><th>失效</th><th>卡点</th><th>人工</th></tr></thead>
-    <tbody>${ordered.map((d) => enhancedDecisionRow(d, pool, fallbackPool, contexts[d.name] || null, oppByName.get(d.name) || null, selectedDate)).join("")}</tbody>
+    <thead><tr><th>动作</th><th>标的</th><th>设置</th><th>板块</th><th>板态</th><th>价格</th><th>涨跌</th><th>Gap</th><th>仓位</th><th>买点</th><th>入场区</th><th>低吸区</th><th>VWAP</th><th>失效</th><th>减仓</th><th>卡点</th><th>人工</th></tr></thead>
+    <tbody>${ordered.map((d) => enhancedDecisionRow(d, pool, fallbackPool, contexts[d.name] || null, oppByName.get(d.name) || null, selectedDate, stockByName.get(d.name) || null)).join("")}</tbody>
   </table>`;
 }
 
@@ -369,7 +371,8 @@ function enhancedDecisionRow(
   fallbackPool: PoolSnapshot | null,
   ctx: StockLiveContext | null,
   opp: LiveOpportunity | null,
-  selectedDate: string
+  selectedDate: string,
+  st: StockPlan | null
 ): string {
   const q = d.quote;
   const cls = ACTION_CLASS[d.action] || "";
@@ -378,9 +381,14 @@ function enhancedDecisionRow(
   const manual = firstText(d.manual_checks);
   const board = planBoardStatus(d, pool, fallbackPool, ctx, selectedDate);
   const buy = buyPointEstimate(d, ctx, opp);
+  const setup = setupText(st);
+  const entry = entryZoneText(st);
+  const invalid = priceLevelText(st?.invalid_price ?? null);
+  const reduce = priceLevelText(st?.first_reduce_price ?? null);
   return `<tr class="${cls}">
     <td><span class="row-action ${cls}">${esc(d.action)}</span></td>
     <td><b>${esc(d.name)}</b><small>${esc(q?.code || d.code || "")}</small></td>
+    <td title="${esc(setup.title)}">${esc(setup.text)}</td>
     <td title="${esc(d.sector)}">${esc(d.sector)}</td>
     <td>${board.html}</td>
     <td class="num">${fmt(q?.price)}</td>
@@ -388,13 +396,32 @@ function enhancedDecisionRow(
     <td class="num ${signClass(gap)}">${fmtSigned(gap)}%</td>
     <td class="num">${fmt(d.position_pct)}%</td>
     <td><span class="stage-badge ${buy.stageClass}" title="${esc(buy.stageTitle)}">${esc(buy.stage)}</span></td>
+    <td class="buy-zone" title="${esc(entry.title)}">${esc(entry.text)}</td>
     <td class="buy-zone" title="${esc(buy.zoneTitle)}">${esc(buy.zone)}</td>
-    <td title="${esc(buy.distanceTitle)}">${esc(buy.distance)}</td>
     <td class="num ${buy.vwapClass}" title="${esc(buy.vwapTitle)}">${esc(buy.vwap)}</td>
-    <td title="${esc(buy.invalidTitle)}">${esc(buy.invalid)}</td>
+    <td title="${esc(invalid.title || buy.invalidTitle)}">${esc(invalid.text === "-" ? buy.invalid : invalid.text)}</td>
+    <td title="${esc(reduce.title)}">${esc(reduce.text)}</td>
     <td title="${esc(buy.blocker)}">${esc(buy.blocker)}</td>
     <td title="${esc(manual)}">${esc(manual)}</td>
   </tr>`;
+}
+
+function setupText(st: StockPlan | null): { text: string; title: string } {
+  if (!st) return { text: "-", title: "缺少股票计划" };
+  const text = st.setup_type || st.setup || "-";
+  return { text, title: [st.setup_type ? `setup_type=${st.setup_type}` : "", st.setup ? `setup=${st.setup}` : ""].filter(Boolean).join("；") || "原计划未提供设置类型" };
+}
+
+function entryZoneText(st: StockPlan | null): { text: string; title: string } {
+  if (!st || st.entry_zone_low === null || st.entry_zone_high === null) return { text: "-", title: "原计划未提供入场区间" };
+  const low = Math.min(st.entry_zone_low, st.entry_zone_high);
+  const high = Math.max(st.entry_zone_low, st.entry_zone_high);
+  return { text: `${fmt(low)}-${fmt(high)}`, title: `计划入场区 ${fmt(low)} 到 ${fmt(high)}` };
+}
+
+function priceLevelText(value: number | null): { text: string; title: string } {
+  if (value === null || !Number.isFinite(value)) return { text: "-", title: "原计划未提供价格" };
+  return { text: fmt(value), title: `计划价格 ${fmt(value)}` };
 }
 
 function buyPointEstimate(d: Decision, ctx: StockLiveContext | null, opp: LiveOpportunity | null): {
@@ -627,10 +654,38 @@ function sidePanel(plan: Plan, result: StatusResult): string {
   const forbidden = Array.isArray(plan.market.forbidden_modes) ? plan.market.forbidden_modes.map(String) : [];
   return `<section class="side-card health"><h2>数据健康</h2>${healthList(result)}</section>
     <section class="side-card heat"><h2>live 热板块</h2>${plateList(result)}</section>
+    <section class="side-card priority"><h2>优先队列</h2>${compactList(priorityQueue(plan), 6)}</section>
+    <section class="side-card layers"><h2>交易分层</h2>${categoryLayerList(plan)}</section>
     <section class="side-card danger"><h2>全局禁买</h2>${compactList(marketNoTrade.length ? marketNoTrade : noTrade, 5)}</section>
     <section class="side-card manual"><h2>人工确认</h2>${compactList(manual, 5)}</section>
     <section class="side-card mode"><h2>模式</h2><div class="mode-line allow"><b>允许</b>${esc(allowed.slice(0, 3).join(" / "))}</div><div class="mode-line forbid"><b>禁止</b>${esc(forbidden.slice(0, 3).join(" / "))}</div></section>
     <section class="side-card ${warnings.length ? "danger" : "good"}"><h2>代码警告</h2>${warnings.length ? compactList(warnings, 4) : '<p class="ok-text">未发现 code/name 冲突</p>'}</section>`;
+}
+
+function priorityQueue(plan: Plan): string[] {
+  const byName = new Map(plan.stocks.map((x) => [x.name, x]));
+  const fromSummary = plan.human_action_summary.priority_next_morning
+    .map((name) => byName.get(name))
+    .filter((st): st is StockPlan => Boolean(st && st.category === "executable"))
+    .map((st) => st.name);
+  if (fromSummary.length) return fromSummary;
+  return plan.stocks.filter((st) => st.category === "executable").slice(0, 6).map((st) => st.name);
+}
+
+function categoryLayerList(plan: Plan): string {
+  const groups: Array<[Category, string]> = [
+    ["executable", "可交易"],
+    ["observe", "观察"],
+    ["benchmark", "锚定"],
+    ["forbidden", "禁买"]
+  ];
+  const rows = groups.map(([category, label]) => {
+    const names = plan.stocks.filter((st) => st.category === category).map((st) => st.name);
+    const text = names.length ? names.slice(0, 5).join(" / ") : "无";
+    const more = names.length > 5 ? ` +${names.length - 5}` : "";
+    return `<li class="layer-${category}" title="${esc(names.join(" / "))}"><b>${esc(label)} ${names.length}</b><span>${esc(text)}${esc(more)}</span></li>`;
+  }).join("");
+  return `<ul class="layer-list">${rows}</ul>`;
 }
 
 function healthList(result: StatusResult): string {
@@ -905,6 +960,7 @@ function styleBlock(): string {
 .side-panel{padding:6px;display:flex;flex-direction:column;gap:6px;overflow:auto;background:#f8fafc}.side-panel .side-card{flex:0 0 auto;border:1px solid var(--line-soft);border-left:5px solid var(--blue);border-radius:7px;background:#fff;padding:6px;overflow:hidden}.side-panel .side-card h2{margin:0 0 5px;padding:0;border:0;color:var(--text);font-size:12px;line-height:1.15;font-weight:950}.side-card.health{border-left-color:var(--gray)}.side-card.heat{border-left-color:var(--blue)}.side-card.danger{border-left-color:var(--up);background:#fff7f6}.side-card.manual{border-left-color:var(--warn);background:#fffaf0}.side-card.good{border-left-color:var(--down);background:#f6fef9}.side-card.mode{border-left-color:#475467}.health-list{display:flex;flex-direction:column;gap:4px}.health-list li{display:grid;grid-template-columns:minmax(0,1fr) 30px 34px;gap:4px;align-items:center;margin:0;padding:5px;border:1px solid var(--line-soft);border-radius:6px;background:#fff}.health-list li.ok{border-color:#abefc6;background:#f6fef9}.health-list li.bad{border-color:#fecdca;background:#fff1f0}.health-list b{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}.health-list em{font-style:normal;text-align:center;border-radius:999px;padding:1px 4px;font-size:9px;font-weight:950}.health-list li.ok em{background:#067647;color:#fff}.health-list li.bad em{background:#b42318;color:#fff}.health-list span{font-weight:950;text-align:right;font-variant-numeric:tabular-nums;color:var(--gray)}.health-list small{grid-column:1/-1;color:var(--muted);white-space:normal;overflow:visible;text-overflow:clip;line-height:1.2;word-break:break-word}.compact-list{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none}.compact-list li{margin:0;padding:5px 6px;border:1px solid var(--line-soft);border-radius:6px;background:#fff;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.24;word-break:break-word}.side-card.danger .compact-list li{border-color:#fecdca;background:#fff1f0;color:#7a271a}.side-card.manual .compact-list li{border-color:#fedf89;background:#fff7d6;color:#713b12}.plate-list li{padding:4px 5px;border:1px solid var(--line-soft);border-radius:6px;background:#fff}.mode-line{margin:0 0 5px;padding:5px 6px;border-radius:6px;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.25;word-break:break-word}.mode-line.allow{background:#f6fef9;border:1px solid #abefc6;color:#05603a}.mode-line.forbid{background:#fff1f0;border:1px solid #fecdca;color:#7a271a}.mode-line b{display:inline-block;margin-right:6px}.ok-text{margin:0;padding:6px;border:1px solid #abefc6;background:#f6fef9;border-radius:6px;color:var(--down);font-weight:950}.decision-table th:nth-child(1),.decision-table td:nth-child(1){width:82px}.decision-table th:nth-child(2),.decision-table td:nth-child(2){width:126px}.decision-table th:nth-child(3),.decision-table td:nth-child(3){width:102px}.decision-table th:nth-child(4),.decision-table td:nth-child(4){width:88px}.decision-table th:nth-child(5),.decision-table td:nth-child(5),.decision-table th:nth-child(6),.decision-table td:nth-child(6),.decision-table th:nth-child(7),.decision-table td:nth-child(7),.decision-table th:nth-child(8),.decision-table td:nth-child(8){width:56px}.board-badge{display:inline-flex;align-items:center;justify-content:center;max-width:82px;min-width:28px;border:1px solid #d0d5dd;border-radius:999px;background:#f8fafc;color:#344054;padding:2px 5px;font-size:10px;font-weight:950;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.board-badge.limit-up{background:#ffe7e3;border-color:#fca5a5;color:var(--up)}.board-badge.broken{background:#fff7d6;border-color:#fedf89;color:var(--warn)}.board-badge.limit-down{background:#dcfae6;border-color:#abefc6;color:var(--down)}.board-badge.history{background:#eff4ff;border-color:#b2ccff;color:var(--blue)}.board-badge.none{color:#98a2b3;background:#fff}
 .stage-badge.stage-buy-test{background:var(--up);border-color:var(--up);color:#fff}.stage-badge.stage-confirm{background:#c2410c;border-color:#c2410c;color:#fff}.stage-badge.stage-enter-zone{background:var(--blue);border-color:var(--blue);color:#fff}.stage-badge.stage-wait-low{background:#eff4ff;border-color:#b2ccff;color:var(--blue)}.stage-badge.stage-no-touch{background:#eef2f6;border-color:#cfd6dd;color:#344054}
 .decision-table-enhanced{min-width:1360px}.decision-table-enhanced .stage-badge{display:inline-flex;align-items:center;justify-content:center;min-width:66px;max-width:86px;border:1px solid currentColor;border-radius:999px;padding:2px 5px;font-size:10px;font-weight:950;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.decision-table-enhanced .buy-zone{font-weight:950;color:var(--text)}.decision-table-enhanced th:nth-child(1),.decision-table-enhanced td:nth-child(1){width:78px}.decision-table-enhanced th:nth-child(2),.decision-table-enhanced td:nth-child(2){width:118px}.decision-table-enhanced th:nth-child(3),.decision-table-enhanced td:nth-child(3){width:86px}.decision-table-enhanced th:nth-child(4),.decision-table-enhanced td:nth-child(4){width:78px}.decision-table-enhanced th:nth-child(5),.decision-table-enhanced td:nth-child(5),.decision-table-enhanced th:nth-child(6),.decision-table-enhanced td:nth-child(6),.decision-table-enhanced th:nth-child(7),.decision-table-enhanced td:nth-child(7),.decision-table-enhanced th:nth-child(8),.decision-table-enhanced td:nth-child(8){width:54px}.decision-table-enhanced th:nth-child(9),.decision-table-enhanced td:nth-child(9){width:82px}.decision-table-enhanced th:nth-child(10),.decision-table-enhanced td:nth-child(10){width:108px}.decision-table-enhanced th:nth-child(11),.decision-table-enhanced td:nth-child(11){width:96px}.decision-table-enhanced th:nth-child(12),.decision-table-enhanced td:nth-child(12){width:112px}.decision-table-enhanced th:nth-child(13),.decision-table-enhanced td:nth-child(13){width:76px}.decision-table-enhanced th:nth-child(14),.decision-table-enhanced td:nth-child(14){width:176px}.decision-table-enhanced th:nth-child(15),.decision-table-enhanced td:nth-child(15){width:112px}.stage-badge.stage-bench{background:#eef2f6;border-color:#cfd6dd;color:#344054}.stage-badge.stage-observe{background:#fff7d6;border-color:#fedf89;color:#713b12}.stage-badge.stage-forbid,.stage-badge.stage-no-touch{background:#fff1f0;border-color:#fecdca;color:#b42318}.stage-badge.stage-no-data{background:#f8fafc;border-color:#d0d5dd;color:#667085}
+.decision-table-enhanced{min-width:1580px}.decision-table-enhanced th:nth-child(1),.decision-table-enhanced td:nth-child(1){width:78px}.decision-table-enhanced th:nth-child(2),.decision-table-enhanced td:nth-child(2){width:116px}.decision-table-enhanced th:nth-child(3),.decision-table-enhanced td:nth-child(3){width:92px}.decision-table-enhanced th:nth-child(4),.decision-table-enhanced td:nth-child(4){width:94px}.decision-table-enhanced th:nth-child(5),.decision-table-enhanced td:nth-child(5){width:78px}.decision-table-enhanced th:nth-child(6),.decision-table-enhanced td:nth-child(6),.decision-table-enhanced th:nth-child(7),.decision-table-enhanced td:nth-child(7),.decision-table-enhanced th:nth-child(8),.decision-table-enhanced td:nth-child(8),.decision-table-enhanced th:nth-child(9),.decision-table-enhanced td:nth-child(9){width:54px}.decision-table-enhanced th:nth-child(10),.decision-table-enhanced td:nth-child(10){width:82px}.decision-table-enhanced th:nth-child(11),.decision-table-enhanced td:nth-child(11),.decision-table-enhanced th:nth-child(12),.decision-table-enhanced td:nth-child(12){width:104px}.decision-table-enhanced th:nth-child(13),.decision-table-enhanced td:nth-child(13){width:112px}.decision-table-enhanced th:nth-child(14),.decision-table-enhanced td:nth-child(14),.decision-table-enhanced th:nth-child(15),.decision-table-enhanced td:nth-child(15){width:70px}.decision-table-enhanced th:nth-child(16),.decision-table-enhanced td:nth-child(16){width:176px}.decision-table-enhanced th:nth-child(17),.decision-table-enhanced td:nth-child(17){width:112px}.side-card.priority{border-left-color:#c2410c;background:#fff7ed}.side-card.layers{border-left-color:#175cd3;background:#f8fbff}.layer-list{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none}.layer-list li{display:grid;grid-template-columns:58px minmax(0,1fr);gap:6px;align-items:start;margin:0;padding:5px 6px;border:1px solid var(--line-soft);border-radius:6px;background:#fff;line-height:1.2}.layer-list b{font-size:10px;color:var(--gray);white-space:nowrap}.layer-list span{min-width:0;word-break:break-word}.layer-list .layer-executable{border-color:#fca5a5;background:#fff1f0}.layer-list .layer-observe{border-color:#fedf89;background:#fff7d6}.layer-list .layer-benchmark{border-color:#cfd6dd;background:#f8fafc}.layer-list .layer-forbidden{border-color:#fecdca;background:#fff7f6;color:#7a271a}
 .markdown-body blockquote{margin:10px 0;padding:8px 12px;border-left:4px solid var(--blue);background:#eff4ff;color:#344054;border-radius:0 7px 7px 0}
 .date-control-row{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-height:28px}.date-control-row .time{margin:0;padding:3px 7px;border:1px solid var(--line-soft);border-radius:6px;background:#f8fafc;color:#111827;white-space:nowrap}.date-control-row .date-form{margin:0}.dashboard-main.side-collapsed{grid-template-columns:minmax(0,1fr) 42px}.side-panel{overflow:hidden}.side-panel-content{min-height:0;display:flex;flex-direction:column;gap:6px;overflow:auto}.side-toggle{flex:0 0 auto;width:100%;height:24px;border-color:#c7d7fe;background:#eff4ff;color:var(--blue);font-size:11px}.side-panel.collapsed{padding:5px;align-items:center;justify-content:flex-start;overflow:hidden}.side-panel.collapsed .side-panel-content{display:none}.side-panel.collapsed .side-toggle{height:100%;min-height:150px;padding:6px 3px;writing-mode:vertical-rl;text-orientation:mixed}.side-panel.collapsed .side-toggle span{letter-spacing:0}
 </style>`;

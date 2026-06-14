@@ -142,6 +142,11 @@ export interface StockPlan {
   category: Category;
   role: string;
   setup: string;
+  setup_type: string;
+  entry_zone_low: number | null;
+  entry_zone_high: number | null;
+  invalid_price: number | null;
+  first_reduce_price: number | null;
   allow_trade: boolean;
   no_trade_reason: string;
   score: number | null;
@@ -152,6 +157,14 @@ export interface StockPlan {
   intraday_confirm_conditions: Record<string, string[]>;
   watch_points: string[];
   missing_fields: string[];
+}
+
+export interface HumanActionSummary {
+  executable: string[];
+  observe: string[];
+  benchmark: string[];
+  forbidden: string[];
+  priority_next_morning: string[];
 }
 
 export interface SectorPlan {
@@ -176,6 +189,7 @@ export interface Plan {
   market: Record<string, unknown>;
   sectors: SectorPlan[];
   stocks: StockPlan[];
+  human_action_summary: HumanActionSummary;
   quality_gate: Record<string, unknown>;
 }
 

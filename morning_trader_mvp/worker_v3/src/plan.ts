@@ -1,5 +1,5 @@
 import { parse } from "yaml";
-import type { Action, Category, Plan, SectorPlan, StockPlan } from "./types";
+import type { Action, Category, HumanActionSummary, Plan, SectorPlan, StockPlan } from "./types";
 import { toNumber } from "./util";
 
 const ACTIONS = new Set<Action>(["BUY_SMALL", "BUY_CONFIRM", "HOLD", "REDUCE", "SELL", "WAIT", "NO_TRADE"]);
@@ -62,6 +62,11 @@ export function dictToPlan(data: Record<string, unknown>): Plan {
         category: categoryOf(st.category),
         role: str(st.role),
         setup: str(st.setup),
+        setup_type: str(st.setup_type),
+        entry_zone_low: toNumber(st.entry_zone_low),
+        entry_zone_high: toNumber(st.entry_zone_high),
+        invalid_price: toNumber(st.invalid_price),
+        first_reduce_price: toNumber(st.first_reduce_price),
         allow_trade: Boolean(st.allow_trade),
         no_trade_reason: str(st.no_trade_reason),
         score: toNumber(st.score),
@@ -81,6 +86,7 @@ export function dictToPlan(data: Record<string, unknown>): Plan {
     market: data.market && typeof data.market === "object" && !Array.isArray(data.market) ? data.market as Record<string, unknown> : {},
     sectors,
     stocks,
+    human_action_summary: humanSummaryOf(data.human_action_summary),
     quality_gate: data.quality_gate && typeof data.quality_gate === "object" && !Array.isArray(data.quality_gate) ? data.quality_gate as Record<string, unknown> : {}
   };
 }
@@ -124,6 +130,17 @@ function dictOfLists(value: unknown): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   for (const [k, v] of Object.entries(value as Record<string, unknown>)) out[k] = list(v);
   return out;
+}
+
+function humanSummaryOf(value: unknown): HumanActionSummary {
+  const raw = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+  return {
+    executable: list(raw.executable),
+    observe: list(raw.observe),
+    benchmark: list(raw.benchmark),
+    forbidden: list(raw.forbidden),
+    priority_next_morning: list(raw.priority_next_morning)
+  };
 }
 
 function noneOrCode(value: unknown): string | null {

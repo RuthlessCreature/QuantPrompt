@@ -30,6 +30,8 @@
      medium_stocks:
        - "B"
 8. 最后只输出 YAML，不要输出代码块标记。
+9. `human_action_summary.priority_next_morning` 必须只包含 `category: executable` 的股票，数量 3—6；没有 executable 时允许空列表。
+10. `stocks` 仍然最多 12 只，但它是核心宇宙，不等于全部可交易；benchmark/observe/forbidden 不得进入早盘优先队列。
 ```
 
 ## v0.3 额外约束：不要依赖 AKShare
@@ -51,3 +53,5 @@ name: "生益科技"
 4. 每只股票 `action_if` 只使用动作枚举。
 5. 每只 executable 股票有仓位上限。
 6. 每只股票必须有 `code`；如果没有，必须能在 `config/symbol_aliases.yaml` 里找到。
+7. 如果输出 1.1 可交易字段，`setup_type` 只能使用 `low_absorb`、`weak_to_strong`、`reboard`、`trend_pullback`、`front_switch_board`、`no_trade`。
+8. `entry_zone_low`、`entry_zone_high`、`invalid_price`、`first_reduce_price` 没有原文依据时必须为 `null`，不允许编价格。
