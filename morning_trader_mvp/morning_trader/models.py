@@ -111,3 +111,4 @@ class Decision:
     warnings: List[str] = field(default_factory=list)
     manual_checks: List[str] = field(default_factory=list)
     quote: Optional[Quote] = None
+    trace: List[Dict[str, Any]] = field(default_factory=list)

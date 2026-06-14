@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import re
+import unicodedata
 from abc import ABC, abstractmethod
 from contextlib import contextmanager
 from pathlib import Path
@@ -84,7 +85,7 @@ class AutoProvider(DataProvider):
                 quotes = provider.load_quotes(stock_list)
                 if len(quotes) > len(best):
                     best, best_name = quotes, name
-                if quotes:
+                if len(quotes) >= len(stock_list):
                     return quotes
             except Exception as exc:
                 errors.append(f"{name}: {type(exc).__name__}: {exc}")
@@ -204,14 +205,12 @@ class TencentQuoteProvider(DataProvider):
             raise RuntimeError("未安装 requests。请执行 pip install -r requirements.txt") from exc
 
         stock_list = list(stocks)
-        query_items: List[Tuple[str, str, str]] = []  # market_code, name, raw_code
+        query_items: List[Tuple[str, str, str]] = []  # market_code, plan_name, raw_code
         for st in stock_list:
-            code = _resolve_code(st, self.aliases)
-            if not code:
-                continue
-            market_code = _to_tencent_market_code(code)
-            if market_code:
-                query_items.append((market_code, st.name, code))
+            for code in _candidate_codes(st, self.aliases):
+                market_code = _to_tencent_market_code(code)
+                if market_code:
+                    query_items.append((market_code, st.name, code))
 
         if not query_items:
             raise RuntimeError("腾讯行情源需要股票代码；plan.yaml 和 aliases 都没有可用代码")
@@ -220,7 +219,7 @@ class TencentQuoteProvider(DataProvider):
         if self.no_proxy:
             session.trust_env = False
 
-        out: Dict[str, Quote] = {}
+        candidates_by_plan_name: Dict[str, List[Quote]] = {}
         errors: List[str] = []
         with proxy_disabled(self.no_proxy):
             for batch in _chunks(query_items, 60):
@@ -238,11 +237,16 @@ class TencentQuoteProvider(DataProvider):
                     for code, quote in parsed.items():
                         plan_name = code_to_plan_name.get(code)
                         if plan_name:
-                            quote.name = plan_name  # 用 plan 名称做 key，避免简称差异
                             quote.source = "tencent"
-                            out[plan_name] = quote
+                            candidates_by_plan_name.setdefault(plan_name, []).append(quote)
                 except Exception as exc:
                     errors.append(str(exc))
+
+        out: Dict[str, Quote] = {}
+        for st in stock_list:
+            quote = _select_quote_for_stock(st, candidates_by_plan_name.get(st.name, []), self.aliases)
+            if quote:
+                out[st.name] = quote
         if not out:
             raise RuntimeError("腾讯行情返回空或无匹配：" + " | ".join(errors))
         return out
@@ -268,6 +272,19 @@ def _resolve_code(st: StockPlan, aliases: Dict[str, str]) -> Optional[str]:
     if st.name in aliases:
         return aliases[st.name]
     return None
+
+
+def _candidate_codes(st: StockPlan, aliases: Dict[str, str]) -> List[str]:
+    out: List[str] = []
+    alias_code = aliases.get(st.name)
+    if alias_code:
+        out.append(re.sub(r"\D", "", str(alias_code)).zfill(6))
+    if st.code:
+        code = re.sub(r"\D", "", str(st.code))
+        if code:
+            out.append(code.zfill(6))
+    seen = set()
+    return [x for x in out if x and not (x in seen or seen.add(x))]
 
 
 def _to_tencent_market_code(code: str) -> Optional[str]:
@@ -340,18 +357,50 @@ def _match_quotes(df: pd.DataFrame, stocks: Iterable[StockPlan], aliases: Dict[s
 
     out: Dict[str, Quote] = {}
     for st in stocks:
-        row = None
-        if st.code and str(st.code).zfill(6) in by_code:
-            row = by_code[str(st.code).zfill(6)]
-        elif st.name in by_name:
-            row = by_name[st.name]
-        elif st.name in aliases and aliases[st.name] in by_code:
-            row = by_code[aliases[st.name]]
+        rows = []
+        if st.name in by_name:
+            rows.append(by_name[st.name])
+        for code in _candidate_codes(st, aliases):
+            if code in by_code:
+                rows.append(by_code[code])
 
-        if row is not None:
-            q = _row_to_quote(dict(row), source=source)
+        quotes = [_row_to_quote(dict(row), source=source) for row in rows]
+        q = _select_quote_for_stock(st, quotes, aliases)
+        if q is not None:
             out[st.name] = q
     return out
+
+
+def _select_quote_for_stock(st: StockPlan, candidates: List[Quote], aliases: Dict[str, str]) -> Optional[Quote]:
+    if not candidates:
+        return None
+    for q in candidates:
+        if names_match(st.name, q.name):
+            return q
+    alias_code = aliases.get(st.name)
+    if alias_code:
+        code = re.sub(r"\D", "", str(alias_code)).zfill(6)
+        for q in candidates:
+            if q.code == code:
+                return q
+    if len(candidates) == 1:
+        return candidates[0]
+    plan_code = re.sub(r"\D", "", str(st.code or "")).zfill(6)
+    for q in candidates:
+        if q.code == plan_code:
+            return q
+    return candidates[0]
+
+
+def normalize_stock_name(name: str) -> str:
+    text = unicodedata.normalize("NFKC", str(name or "")).upper()
+    return re.sub(r"\s+", "", text)
+
+
+def names_match(a: str, b: str) -> bool:
+    left = normalize_stock_name(a)
+    right = normalize_stock_name(b)
+    return bool(left and right and (left == right or left in right or right in left))
 
 
 def _row_to_quote(row: dict, source: str) -> Quote:

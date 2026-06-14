@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from typing import Dict, List, Tuple
 
-from .condition_engine import build_sector_context, eval_conditions
-from .models import Decision, Plan, Quote, SectorPlan, StockPlan, ACTIONS
+from .condition_engine import EvalResult, build_sector_context, eval_conditions
+from .data_provider import names_match
+from .models import ACTIONS, Decision, Plan, Quote, SectorPlan, StockPlan
 
 
 class RuleEngine:
@@ -26,12 +27,11 @@ class RuleEngine:
 
     def _global_risk(self) -> Tuple[bool, List[str]]:
         reasons: List[str] = []
-        # Conservative global risk: any forbidden/high-risk anchor nuked.
         for st in self.plan.stocks:
             q = self.quotes_by_name.get(st.name)
             text = f"{st.role} {st.setup} {st.category} {st.name}"
             if q and q.is_nuke and any(k in text for k in ["高标", "风险", "情绪", "龙头", "最高标"]):
-                reasons.append(f"风险锚 {st.name} 疑似核按钮/大幅低开：pct={q.pct_chg}, gap={q.open_gap_pct}")
+                reasons.append(f"风险锚 {st.name} 疑似核按钮/大幅低开：pct={fmt_pct(q.pct_chg)}, gap={fmt_pct(q.open_gap_pct)}")
 
         risk_level = str(self.plan.market.get("risk_level", "")).lower()
         emotion = self.plan.market.get("emotion_score")
@@ -65,7 +65,6 @@ class RuleEngine:
             reasons.append(f"前排红盘数量 >= 2：{ctx.get('front_red_count')}")
         if ctx.get("medium_red_count", 0) >= 1:
             reasons.append(f"中军红盘数量 >= 1：{ctx.get('medium_red_count')}")
-        # Evaluate text conditions partially.
         ev = eval_conditions(sector.confirm_conditions, None, ctx)
         manual.extend(ev.manual)
         confirmed = (ctx.get("front_red_count", 0) >= 2 or ctx.get("medium_red_count", 0) >= 1) and ctx.get("front_nuke_count", 0) == 0
@@ -80,11 +79,15 @@ class RuleEngine:
         global_risk: bool,
         global_reasons: List[str],
     ) -> Decision:
-        reasons: List[str] = []
         warnings: List[str] = []
         manual: List[str] = []
+        trace: List[dict] = []
+
+        def push(label: str, status: str, detail: str) -> None:
+            trace.append({"label": label, "status": status, "detail": detail})
 
         if q is None:
+            push("行情", "block", "未获取到行情，禁止给买入信号")
             return Decision(
                 code=st.code,
                 name=st.name,
@@ -96,39 +99,57 @@ class RuleEngine:
                 warnings=["检查 code 是否为空、名称是否与行情源一致、或数据源是否断连"],
                 manual_checks=st.watch_points,
                 quote=None,
+                trace=trace,
             )
 
-        # Category hard gates.
-        if st.category == "forbidden":
-            return Decision(q.code, st.name, st.sector, st.category, "NO_TRADE", 0, [st.no_trade_reason or "forbidden 分类，禁止交易"], [], st.watch_points, q)
-        if st.category == "benchmark":
-            return Decision(q.code, st.name, st.sector, st.category, "WAIT", 0, ["benchmark 只用于判断板块/情绪，不直接交易"], [], st.watch_points, q)
-        if st.category == "observe":
-            return Decision(q.code, st.name, st.sector, st.category, "WAIT", 0, [st.no_trade_reason or "observe 分类，只观察不交易"], [], st.watch_points, q)
+        if q.name and not names_match(st.name, q.name):
+            warnings.append(f"行情名称与计划名称不一致：计划={st.name}，行情={q.name}，代码={q.code}")
+        push("行情", "pass", f"pct={fmt_pct(q.pct_chg)} gap={fmt_pct(q.open_gap_pct)} price={fmt_num(q.price)} open={fmt_num(q.open)}")
 
+        if st.category == "forbidden":
+            push("分类", "block", "forbidden 分类，禁止交易")
+            return Decision(q.code, st.name, st.sector, st.category, "NO_TRADE", 0, [st.no_trade_reason or "forbidden 分类，禁止交易"], warnings, st.watch_points, q, trace)
+        if st.category == "benchmark":
+            push("分类", "wait", "benchmark 只用于判断板块/情绪，不直接交易")
+            return Decision(q.code, st.name, st.sector, st.category, "WAIT", 0, ["benchmark 只用于判断板块/情绪，不直接交易"], warnings, st.watch_points, q, trace)
+        if st.category == "observe":
+            push("分类", "wait", "observe 分类，只观察不交易")
+            return Decision(q.code, st.name, st.sector, st.category, "WAIT", 0, [st.no_trade_reason or "observe 分类，只观察不交易"], warnings, st.watch_points, q, trace)
         if st.category != "executable":
-            return Decision(q.code, st.name, st.sector, st.category, "NO_TRADE", 0, [f"未知 category={st.category}"], [], st.watch_points, q)
+            push("分类", "block", f"未知 category={st.category}")
+            return Decision(q.code, st.name, st.sector, st.category, "NO_TRADE", 0, [f"未知 category={st.category}"], warnings, st.watch_points, q, trace)
+        push("分类", "pass", "executable 可交易池")
 
         if global_risk:
-            return Decision(q.code, st.name, st.sector, st.category, "NO_TRADE", 0, ["全局风控触发"] + global_reasons, [], st.watch_points, q)
+            push("全局风控", "block", "；".join(global_reasons) or "全局风控触发")
+            return Decision(q.code, st.name, st.sector, st.category, "NO_TRADE", 0, ["全局风控触发"] + global_reasons, warnings, st.watch_points, q, trace)
+        push("全局风控", "pass", "未触发全局禁买")
 
         sector_failed, sec_fail_reasons = self._sector_failed(sector, ctx)
         if sector_failed:
-            return Decision(q.code, st.name, st.sector, st.category, "NO_TRADE", 0, ["板块失败/风险触发"] + sec_fail_reasons, [], st.watch_points, q)
+            push("板块风险", "block", "；".join(sec_fail_reasons))
+            return Decision(q.code, st.name, st.sector, st.category, "NO_TRADE", 0, ["板块失败/风险触发"] + sec_fail_reasons, warnings, st.watch_points, q, trace)
+        push("板块风险", "pass", "未触发板块禁买")
 
-        # Stock-level weak conditions.
         weak_ev = eval_conditions(st.auction_conditions.get("weak", []), q, ctx)
         if weak_ev.pass_ratio >= 0.5 and weak_ev.passed:
-            return Decision(q.code, st.name, st.sector, st.category, "NO_TRADE", 0, ["个股弱条件触发"] + weak_ev.passed, [], weak_ev.manual + st.watch_points, q)
+            push("个股弱条件", "block", f"{ratio_text(weak_ev)}：" + "；".join(weak_ev.passed))
+            return Decision(q.code, st.name, st.sector, st.category, "NO_TRADE", 0, ["个股弱条件触发"] + weak_ev.passed, warnings, weak_ev.manual + st.watch_points, q, trace)
+        push("个股弱条件", "manual" if weak_ev.manual else "pass", ratio_text(weak_ev) if (weak_ev.passed or weak_ev.failed) else "无机器可判弱条件")
 
         if q.is_nuke:
-            return Decision(q.code, st.name, st.sector, st.category, "NO_TRADE", 0, ["个股疑似核按钮/大幅低开"], [], st.watch_points, q)
+            push("核按钮", "block", "个股疑似核按钮/大幅低开")
+            return Decision(q.code, st.name, st.sector, st.category, "NO_TRADE", 0, ["个股疑似核按钮/大幅低开"], warnings, st.watch_points, q, trace)
+        push("核按钮", "pass", "未触发核按钮")
 
         if q.high_open_low_go:
-            return Decision(q.code, st.name, st.sector, st.category, "NO_TRADE", 0, ["高开低走风险，禁止追买"], [], st.watch_points, q)
+            push("高开低走", "block", "高开后明显走弱，禁止追买")
+            return Decision(q.code, st.name, st.sector, st.category, "NO_TRADE", 0, ["高开低走风险，禁止追买"], warnings, st.watch_points, q, trace)
+        push("高开低走", "pass", "未触发高开低走禁买")
 
         sector_confirmed, sec_confirm_reasons, sec_manual = self._sector_confirmed(sector, ctx)
         manual.extend(sec_manual)
+        push("板块确认", "pass" if sector_confirmed else "wait", "；".join(sec_confirm_reasons) if sector_confirmed else "前排/中军红盘确认不足")
 
         strong_ev = eval_conditions(st.auction_conditions.get("strong", []), q, ctx)
         normal_ev = eval_conditions(st.auction_conditions.get("normal", []), q, ctx)
@@ -137,34 +158,82 @@ class RuleEngine:
         sell_ev = eval_conditions(st.intraday_confirm_conditions.get("sell", []), q, ctx)
         manual.extend(strong_ev.manual + normal_ev.manual + buy_ev.manual + reduce_ev.manual + sell_ev.manual)
 
-        # Sell/reduce has priority over buy.
         if sell_ev.pass_ratio >= 0.5 and sell_ev.passed:
-            return Decision(q.code, st.name, st.sector, st.category, "SELL", 0, ["清仓条件触发"] + sell_ev.passed, [], manual, q)
-        if reduce_ev.pass_ratio >= 0.5 and reduce_ev.passed:
-            return Decision(q.code, st.name, st.sector, st.category, "REDUCE", max(0, st.max_position_pct / 2), ["减仓条件触发"] + reduce_ev.passed, [], manual, q)
+            push("卖出优先", "block", f"{ratio_text(sell_ev)}：" + "；".join(sell_ev.passed))
+            return Decision(q.code, st.name, st.sector, st.category, "SELL", 0, ["清仓条件触发"] + sell_ev.passed, warnings, manual, q, trace)
+        push("卖出优先", "pass", "未触发清仓条件")
 
-        # Buy logic. 925 only marks wait unless condition is very clear; 935 can produce buy.
+        if reduce_ev.pass_ratio >= 0.5 and reduce_ev.passed:
+            push("减仓优先", "block", f"{ratio_text(reduce_ev)}：" + "；".join(reduce_ev.passed))
+            return Decision(q.code, st.name, st.sector, st.category, "REDUCE", max(0, st.max_position_pct / 2), ["减仓条件触发"] + reduce_ev.passed, warnings, manual, q, trace)
+        push("减仓优先", "pass", "未触发减仓条件")
+
         if not sector_confirmed:
-            return Decision(q.code, st.name, st.sector, st.category, "WAIT", 0, ["板块未确认，等待"] + sec_confirm_reasons, [], manual + st.watch_points, q)
+            return Decision(q.code, st.name, st.sector, st.category, "WAIT", 0, ["板块未确认，等待"] + sec_confirm_reasons, warnings, manual + st.watch_points, q, trace)
+
+        pressure_ok, pressure_detail, pressure_reason = buy_pressure(q, buy_ev, strong_ev, normal_ev)
+        push("买入压力", "pass" if pressure_ok else "wait", pressure_detail)
 
         if self.phase == "925":
-            # 9:25 不追，只把强竞价纳入 9:30-9:35 观察。
-            if strong_ev.pass_ratio >= 0.5 or (q.is_red and not q.high_open_low_go):
-                return Decision(q.code, st.name, st.sector, st.category, "WAIT", 0, ["竞价不弱，但9:25不直接追买，等待9:30-9:35承接"] + sec_confirm_reasons + strong_ev.passed, [], manual + st.watch_points, q)
-            return Decision(q.code, st.name, st.sector, st.category, "WAIT", 0, ["竞价未形成可执行买点"] + sec_confirm_reasons, [], manual + st.watch_points, q)
+            push("阶段", "wait", "925 只观察，不直接买入")
+            return Decision(q.code, st.name, st.sector, st.category, "WAIT", 0, ["竞价不弱也不在 9:25 直接追买，等待 9:30-9:35 承接"] + sec_confirm_reasons + strong_ev.passed, warnings, manual + st.watch_points, q, trace)
 
-        # 935/盘中：允许小仓或确认。
-        if q.is_red and (buy_ev.pass_ratio >= 0.3 or strong_ev.pass_ratio >= 0.5):
+        if pressure_ok:
             configured = st.action_if.get("intraday_confirmed") or st.action_if.get("sector_confirmed") or "BUY_SMALL"
             action = configured if configured in ACTIONS else "BUY_SMALL"
-            if action == "BUY_CONFIRM" and st.max_position_pct <= 10:
-                # Conservative cap: only permit BUY_CONFIRM when the plan really says so.
-                pos = st.max_position_pct
+            rich_confirm = (buy_ev.pass_ratio >= 0.5 and bool(buy_ev.passed)) or (strong_ev.pass_ratio >= 0.5 and bool(strong_ev.passed))
+            phase_cap = 5 if self.phase == "935" else 10
+
+            if action == "BUY_CONFIRM" and self.phase == "intraday" and rich_confirm:
+                pos = min(st.max_position_pct, 15)
             elif action.startswith("BUY"):
                 action = "BUY_SMALL"
-                pos = min(st.max_position_pct, 10)
+                pos = min(st.max_position_pct, phase_cap)
             else:
                 pos = 0
-            return Decision(q.code, st.name, st.sector, st.category, action, pos, ["板块确认 + 个股红盘/承接条件部分满足"] + sec_confirm_reasons + buy_ev.passed + strong_ev.passed, [], manual + st.watch_points, q)
+            push("阶段", "pass", f"{self.phase} 允许 {'小仓试错' if self.phase == '935' else '确认/小仓'}，cap={phase_cap}%")
+            return Decision(q.code, st.name, st.sector, st.category, action, pos, ["板块确认 + 个股红盘/承接压力满足"] + sec_confirm_reasons + buy_ev.passed + strong_ev.passed + [pressure_reason], warnings, manual + st.watch_points, q, trace)
 
-        return Decision(q.code, st.name, st.sector, st.category, "WAIT", 0, ["未触发买点，继续等待"], [], manual + st.watch_points, q)
+        return Decision(q.code, st.name, st.sector, st.category, "WAIT", 0, ["未触发买点，继续等待", pressure_detail], warnings, manual + st.watch_points, q, trace)
+
+
+def buy_pressure(q: Quote, buy_ev: EvalResult, strong_ev: EvalResult, normal_ev: EvalResult) -> Tuple[bool, str, str]:
+    pct = q.pct_chg
+    gap = q.open_gap_pct
+    holds_open = q.price is not None and q.open is not None and q.price >= q.open
+    red = q.is_red
+    machine_buy = buy_ev.pass_ratio >= 0.3 and bool(buy_ev.passed)
+    strong_auction = strong_ev.pass_ratio >= 0.5 and bool(strong_ev.passed)
+    normal_auction = normal_ev.pass_ratio >= 0.5 and bool(normal_ev.passed)
+    quote_fallback = red and (
+        holds_open
+        or (pct is not None and pct >= 1.0)
+        or (gap is not None and gap >= 0 and pct is not None and pct >= 0.5)
+    )
+    ok = red and (machine_buy or strong_auction or normal_auction or quote_fallback)
+    reason = "行情兜底：红盘且承接不弱" if quote_fallback else "条件命中：买入/强竞价/正常竞价"
+    detail = (
+        f"red={'Y' if red else 'N'} holds_open={'Y' if holds_open else 'N'} "
+        f"buy={ratio_text(buy_ev)} strong={ratio_text(strong_ev)} normal={ratio_text(normal_ev)} "
+        f"pct={fmt_pct(pct)} gap={fmt_pct(gap)}"
+    )
+    return ok, detail, reason
+
+
+def ratio_text(ev: EvalResult) -> str:
+    total = len(ev.passed) + len(ev.failed)
+    if not total:
+        return f"manual={len(ev.manual)}" if ev.manual else "0/0"
+    return f"{len(ev.passed)}/{total}"
+
+
+def fmt_pct(value: float | None) -> str:
+    if value is None:
+        return "-"
+    return f"{'+' if value > 0 else ''}{value:.2f}%"
+
+
+def fmt_num(value: float | None) -> str:
+    if value is None:
+        return "-"
+    return f"{value:.2f}"

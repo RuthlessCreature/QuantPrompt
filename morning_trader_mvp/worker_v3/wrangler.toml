@@ -1,0 +1,8 @@
+name = "morning-trader-v3"
+main = "src/index.ts"
+compatibility_date = "2026-06-01"
+
+[[kv_namespaces]]
+binding = "PLANS"
+id = "19570199b9ab48a5abce4f53e7b8acea"
+preview_id = "f70afbae8c554c7b8f695d88dcd3aab3"
