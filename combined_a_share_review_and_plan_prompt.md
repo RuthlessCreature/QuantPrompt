@@ -758,7 +758,9 @@ D级：
    - entry_zone_high：入场区上沿，没有明确价格时为 null
    - invalid_price：失效价，没有明确价格时为 null
    - first_reduce_price：第一减仓价，没有明确价格时为 null
-11. 每只股票必须给出：
+11. 每只 observe 股票如果存在明确“由观察转为值得重点盯盘”的条件，必须给出 `promotion_conditions`；没有明确晋级路径时输出空列表，并用 `no_trade_reason` 说明为什么只能观察。
+12. `promotion_conditions` 只代表“可晋级观察/人工复核”，不代表可交易，不允许把 observe 股票放入 `priority_next_morning`，也不允许把 observe 的动作写成 BUY。
+13. 每只股票必须给出：
    - 股票代码
    - 股票名称
    - 所属板块
@@ -834,6 +836,8 @@ observe：
 3. 个股需要看承接。
 4. 二波可能存在，但还没确认。
 5. 只适合等，不适合直接操作。
+
+observe 可以补充 `promotion_conditions`，用于描述什么情况下值得从普通观察提升为“可晋级观察”。这仍然不是买点，不能进入早盘优先队列，不能写 BUY 动作；只有未来人工重新修订计划并改成 executable 后才可能交易。
 
 benchmark：
 满足以下任一：
@@ -932,7 +936,7 @@ YAML 格式
 ```yaml
 date: "YYYY-MM-DD"
 source_type: "full_market_review_to_plan"
-version: "1.0"
+version: "1.3"
 
 market:
   state: ""
@@ -994,6 +998,7 @@ stocks:
       reduce: []
       sell: []
 
+    promotion_conditions: []
     invalid_conditions: []
 
     action_if:
@@ -1065,6 +1070,7 @@ NO_TRADE
 每只 forbidden 股票必须有 no_trade_reason。
 priority_next_morning 必须只包含 executable 股票，数量 3—6；如果没有 executable，可以为空。
 setup_type：executable 只能使用 low_absorb、weak_to_strong、trend_pullback、front_switch_board、reboard、momentum_confirm；非 executable 可为空。未知形态不要编造，必须降为 observe 或写入 missing_fields。
+promotion_conditions：只允许给 observe 股票描述“可晋级观察/人工复核”条件；该字段不赋予交易权限，observe 仍必须 `allow_trade: false`、`max_position_pct: 0`，不得进入 priority_next_morning，动作不得写成 BUY_SMALL 或 BUY_CONFIRM。
 entry_zone_low、entry_zone_high、invalid_price、first_reduce_price 没有原文依据时必须为 null，不允许根据实时行情或想象补价。
 不允许出现“关注、留意、谨慎参与、看情况、择机”等模糊词。
 如果无法形成可执行计划，必须把 yaml_ready_for_python 设置为 false，并在 missing_fields 中说明原因。

@@ -1,0 +1,195 @@
+date: "2099-01-06"
+source_type: "full_market_review_to_plan"
+version: "1.3"
+market:
+  state: "test"
+  emotion_score: 60
+  risk_level: "medium"
+  cycle_stage: "test"
+  allowed_modes: ["弱转强", "观察晋级"]
+  forbidden_modes: ["无脑追高", "观察票直接买入"]
+  max_total_position_pct: 35
+  global_no_trade_conditions: ["最高标核按钮"]
+sectors:
+  - name: "AI硬件"
+    status: "current_mainline"
+    rank: 1
+    role: "第一主线"
+    strength: "medium"
+    front_stocks: ["可交易股份", "晋级观察股份"]
+    medium_stocks: []
+    benchmark_stocks: ["锚定股份"]
+    confirm_conditions: ["前排至少2只红盘"]
+    fail_conditions: ["前排被核"]
+    trade_permission: "confirmed_only"
+    notes: "observe promotion smoke fixture"
+stocks:
+  - code: "600020"
+    name: "可交易股份"
+    sector: "AI硬件"
+    category: "executable"
+    role: "主线弱转强候选"
+    setup: "弱转强确认后小仓试错"
+    setup_type: "weak_to_strong"
+    entry_zone_low: null
+    entry_zone_high: null
+    invalid_price: 9.70
+    first_reduce_price: 10.80
+    allow_trade: true
+    no_trade_reason: ""
+    score: 82
+    max_position_pct: 10
+    auction_conditions:
+      strong: ["红盘"]
+      normal: ["竞价不被核"]
+      weak: ["被核"]
+    intraday_confirm_conditions:
+      buy: ["红盘"]
+      hold: ["站上分时均线"]
+      reduce: []
+      sell: ["高开低走"]
+    promotion_conditions: []
+    invalid_conditions: ["跌破开盘价且无法收回"]
+    action_if:
+      intraday_confirmed: "BUY_CONFIRM"
+      sector_confirmed: "BUY_SMALL"
+    watch_points: ["是否站回开盘价和 VWAP"]
+    missing_fields: []
+  - code: "600021"
+    name: "晋级观察股份"
+    sector: "AI硬件"
+    category: "observe"
+    role: "只观察的二波候选"
+    setup: "需要板块确认和分时承接"
+    setup_type: "weak_to_strong"
+    entry_zone_low: null
+    entry_zone_high: null
+    invalid_price: null
+    first_reduce_price: null
+    allow_trade: false
+    no_trade_reason: "方向可能对，但原计划未给可执行买点"
+    score: 68
+    max_position_pct: 0
+    auction_conditions:
+      strong: ["红盘"]
+      normal: ["竞价不被核"]
+      weak: ["被核"]
+    intraday_confirm_conditions:
+      buy: ["红盘"]
+      hold: ["承接"]
+      reduce: []
+      sell: ["高开低走"]
+    promotion_conditions: ["红盘", "强于指数", "竞价不被核"]
+    invalid_conditions: ["高开低走", "被核"]
+    action_if:
+      intraday_confirmed: "WAIT"
+      sector_confirmed: "WAIT"
+      intraday_failed: "NO_TRADE"
+    watch_points: ["只允许进入可晋级观察，不允许直接买入"]
+    missing_fields: []
+  - code: "600022"
+    name: "阻断观察股份"
+    sector: "AI硬件"
+    category: "observe"
+    role: "只观察的风险释放候选"
+    setup: "风险释放未完成"
+    setup_type: ""
+    entry_zone_low: null
+    entry_zone_high: null
+    invalid_price: null
+    first_reduce_price: null
+    allow_trade: false
+    no_trade_reason: "被核或高开低走时只能观察"
+    score: 40
+    max_position_pct: 0
+    auction_conditions:
+      strong: ["红盘"]
+      normal: []
+      weak: ["被核"]
+    intraday_confirm_conditions:
+      buy: ["红盘"]
+      hold: []
+      reduce: []
+      sell: ["高开低走"]
+    promotion_conditions: ["红盘", "竞价不被核"]
+    invalid_conditions: ["被核"]
+    action_if:
+      intraday_confirmed: "WAIT"
+      sector_confirmed: "WAIT"
+      intraday_failed: "NO_TRADE"
+    watch_points: ["阻断时不进入候选清单"]
+    missing_fields: []
+  - code: "600023"
+    name: "锚定股份"
+    sector: "AI硬件"
+    category: "benchmark"
+    role: "板块强弱锚定"
+    setup: "只作强弱锚"
+    setup_type: ""
+    entry_zone_low: null
+    entry_zone_high: null
+    invalid_price: null
+    first_reduce_price: null
+    allow_trade: false
+    no_trade_reason: "只作板块锚定"
+    score: 65
+    max_position_pct: 0
+    auction_conditions:
+      strong: []
+      normal: []
+      weak: []
+    intraday_confirm_conditions:
+      buy: []
+      hold: []
+      reduce: []
+      sell: []
+    promotion_conditions: []
+    invalid_conditions: ["板块走弱"]
+    action_if:
+      intraday_confirmed: "WAIT"
+    watch_points: ["用于确认板块强弱"]
+    missing_fields: []
+  - code: "600024"
+    name: "禁买股份"
+    sector: "AI硬件"
+    category: "forbidden"
+    role: "后排补涨"
+    setup: "没有明确买点"
+    setup_type: ""
+    entry_zone_low: null
+    entry_zone_high: null
+    invalid_price: null
+    first_reduce_price: null
+    allow_trade: false
+    no_trade_reason: "后排补涨，禁止交易"
+    score: 30
+    max_position_pct: 0
+    auction_conditions:
+      strong: ["红盘"]
+      normal: []
+      weak: ["被核"]
+    intraday_confirm_conditions:
+      buy: ["红盘"]
+      hold: []
+      reduce: []
+      sell: []
+    promotion_conditions: []
+    invalid_conditions: ["没有板块地位"]
+    action_if:
+      intraday_confirmed: "NO_TRADE"
+    watch_points: ["验证 forbidden 不会买入"]
+    missing_fields: []
+human_action_summary:
+  executable: ["可交易股份"]
+  observe: ["晋级观察股份", "阻断观察股份"]
+  benchmark: ["锚定股份"]
+  forbidden: ["禁买股份"]
+  priority_next_morning: ["可交易股份", "晋级观察股份", "锚定股份", "禁买股份"]
+quality_gate:
+  stock_count: 5
+  has_global_risk_control: true
+  has_sector_confirm_conditions: true
+  has_stock_invalid_conditions: true
+  has_position_limits: true
+  has_no_trade_reasons: true
+  yaml_ready_for_python: true

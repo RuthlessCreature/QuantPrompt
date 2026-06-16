@@ -77,6 +77,7 @@ export function dictToPlan(data: Record<string, unknown>): Plan {
         invalid_conditions: list(st.invalid_conditions),
         auction_conditions: dictOfLists(st.auction_conditions),
         intraday_confirm_conditions: dictOfLists(st.intraday_confirm_conditions),
+        promotion_conditions: list(st.promotion_conditions),
         watch_points: list(st.watch_points),
         missing_fields: list(st.missing_fields)
       };

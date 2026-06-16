@@ -1,5 +1,5 @@
 import { buildSectorContext, evalConditions, type EvalResult, type SectorContext } from "./conditions";
-import type { Action, Decision, LiveSnapshot, Plan, PoolSnapshot, Quote, SectorPlan, SetupType, SignalStep, StockLiveContext, StockPlan } from "./types";
+import type { Action, Decision, LiveSnapshot, Plan, PoolSnapshot, PromotionStatus, Quote, SectorPlan, SetupType, SignalStep, StockLiveContext, StockPlan } from "./types";
 import { highOpenLowGo, isNuke, isRed, namesMatch, quoteOpenGapPct } from "./util";
 
 const ACTIONS = new Set<Action>(["BUY_SMALL", "BUY_CONFIRM", "HOLD", "REDUCE", "SELL", "WAIT", "NO_TRADE"]);
@@ -14,6 +14,18 @@ interface SetupRouteResult {
   setupStage: string;
   firstBlocker: string;
   nextManualCheck: string;
+}
+
+interface ObservePromotionResult {
+  status: PromotionStatus;
+  setupStage: string;
+  firstBlocker: string;
+  nextManualCheck: string;
+  reason: string;
+  reasons: string[];
+  manualChecks: string[];
+  traceStatus: SignalStep["status"];
+  traceDetail: string;
 }
 
 export function runRuleEngine(plan: Plan, quotesByName: Record<string, Quote>, phase: string, live: LiveSnapshot | null = null): Decision[] {
@@ -91,6 +103,24 @@ function decideStock(
 
   if (!q) {
     push("quote", "block", "missing quote");
+    if (st.category === "observe") {
+      return decision(
+        st.code,
+        st,
+        "WAIT",
+        0,
+        ["missing quote, observe promotion blocked"],
+        ["check code/name/alias/provider"],
+        st.watch_points,
+        null,
+        trace,
+        "OBSERVE_BLOCKED",
+        "missing quote",
+        st.watch_points.find((x) => x.trim()) || "人工检查代码/行情源",
+        "blocked",
+        "缺少行情，不能晋级候选；仍为观察标的"
+      );
+    }
     return decision(st.code, st, "NO_TRADE", 0, ["missing quote, buy disabled"], ["check code/name/alias/provider"], st.watch_points, null, trace);
   }
 
@@ -107,7 +137,24 @@ function decideStock(
   }
   if (st.category === "observe") {
     push("category", "wait", "observe only");
-    return decision(q.code, st, "WAIT", 0, [st.no_trade_reason || "observe only, no direct trade"], warnings, st.watch_points, q, trace);
+    const promotion = evaluateObservePromotion(st, q, sector, ctx, globalRisk, globalReasons, phase, liveCtx, live);
+    push("observe_promotion", promotion.traceStatus, promotion.traceDetail);
+    return decision(
+      q.code,
+      st,
+      "WAIT",
+      0,
+      promotion.reasons,
+      warnings,
+      promotion.manualChecks,
+      q,
+      trace,
+      promotion.setupStage,
+      promotion.firstBlocker,
+      promotion.nextManualCheck,
+      promotion.status,
+      promotion.reason
+    );
   }
   if (st.category !== "executable") {
     push("category", "block", `unknown category=${st.category}`);
@@ -183,6 +230,101 @@ function decideStock(
     push("phase", "wait", "925 observe only");
   }
   return decision(q.code, st, routed.action, routed.positionPct, routed.reasons, warnings, [...manual, ...routed.manualChecks, ...st.watch_points], q, trace, routed.setupStage, routed.firstBlocker, routed.nextManualCheck);
+}
+
+function evaluateObservePromotion(
+  st: StockPlan,
+  q: Quote,
+  sector: SectorPlan | null,
+  ctx: SectorContext | null,
+  globalRisk: boolean,
+  globalReasons: string[],
+  phase: string,
+  liveCtx: StockLiveContext | null,
+  live: LiveSnapshot | null
+): ObservePromotionResult {
+  const baseReason = st.no_trade_reason || "observe only, no direct trade";
+  const promotionEv = evalConditions(st.promotion_conditions, q, ctx || {});
+  const strongEv = evalConditions(st.auction_conditions.strong || [], q, ctx || {});
+  const normalEv = evalConditions(st.auction_conditions.normal || [], q, ctx || {});
+  const buyEv = evalConditions(st.intraday_confirm_conditions.buy || [], q, ctx || {});
+  const [confirmed, confirmReasons, confirmManual] = sectorConfirmed(sector, ctx);
+  const manualChecks = [
+    ...promotionEv.manual,
+    ...strongEv.manual,
+    ...normalEv.manual,
+    ...buyEv.manual,
+    ...confirmManual,
+    "人工确认：当前仍是 observe，不能直接买入；如需交易，必须另行改计划为 executable",
+    ...st.watch_points
+  ];
+  const conditionSummary = `promotion=${ratioText(promotionEv)} strong=${ratioText(strongEv)} normal=${ratioText(normalEv)} buy=${ratioText(buyEv)}`;
+  const block = (firstBlocker: string, reasons: string[], extraManual: string[] = []): ObservePromotionResult => ({
+    status: "blocked",
+    setupStage: "OBSERVE_BLOCKED",
+    firstBlocker,
+    nextManualCheck: [...extraManual, ...manualChecks].find((x) => x.trim()) || "人工复核观察阻断",
+    reason: `观察晋级阻断：${firstBlocker}`,
+    reasons: ["observe promotion blocked, no direct trade", baseReason, ...reasons],
+    manualChecks: [...extraManual, ...manualChecks],
+    traceStatus: "block",
+    traceDetail: firstBlocker
+  });
+  const watch = (firstBlocker: string, reasons: string[], extraManual: string[] = []): ObservePromotionResult => ({
+    status: "watch",
+    setupStage: "OBSERVE_WATCH",
+    firstBlocker,
+    nextManualCheck: [...extraManual, ...manualChecks].find((x) => x.trim()) || "继续观察晋级条件",
+    reason: `继续观察：${firstBlocker}`,
+    reasons: ["observe promotion not ready, no direct trade", baseReason, ...reasons],
+    manualChecks: [...extraManual, ...manualChecks],
+    traceStatus: "wait",
+    traceDetail: firstBlocker
+  });
+
+  if (globalRisk) return block(globalReasons.join(" | ") || "global risk", globalReasons);
+
+  const [failed, failReasons] = sectorFailed(sector, ctx);
+  if (failed) return block(failReasons.join(" | ") || "sector risk", failReasons);
+
+  if (phase === "925") {
+    return watch("9:25 只观察，不能晋级候选", ["925 observe only, wait for 9:30-9:35 liquidity"], ["等 9:30-9:35 成交和承接"]);
+  }
+
+  if (isNuke(q)) return block("stock nuked", ["stock nuked"]);
+  if (highOpenLowGo(q)) return block("high-open-low-go risk", ["high-open-low-go risk, observe promotion blocked"]);
+
+  if (!confirmed) {
+    return watch("sector confirmation not enough", ["sector not confirmed, keep observing", ...confirmReasons], ["等板块前排/中军确认"]);
+  }
+
+  const pct = q.pct_chg ?? null;
+  const aboveOpen = q.price !== null && q.open !== null && q.price >= q.open * 0.998;
+  const red = isRed(q);
+  const aboveVwap = liveCtx?.above_vwap === true;
+  const notTooWeak = pct === null || pct >= -1.8;
+  const promotionHit = promotionEv.pass_ratio >= 0.5 && promotionEv.passed.length > 0;
+  const routeHint = buyEv.pass_ratio >= 0.3 && buyEv.passed.length > 0 || strongEv.pass_ratio >= 0.5 && strongEv.passed.length > 0 || normalEv.pass_ratio >= 0.5 && normalEv.passed.length > 0;
+  const liveHint = red && (aboveVwap || aboveOpen);
+  const detail = `${conditionSummary} confirmed=Y red=${red ? "Y" : "N"} above_open=${aboveOpen ? "Y" : "N"} above_vwap=${aboveVwap ? "Y" : "N"} not_weak=${notTooWeak ? "Y" : "N"} pct=${fmtPct(pct)}`;
+
+  if (!notTooWeak) return watch(`too weak for promotion: ${detail}`, ["observe stock still weak", detail], ["等重新翻红或站回开盘价/VWAP"]);
+  if (!(promotionHit || routeHint || liveHint)) {
+    return watch(`promotion condition not ready: ${detail}`, ["observe promotion conditions not ready", detail], ["等晋级条件/分时承接同时出现"]);
+  }
+
+  const passed = [...confirmReasons, ...promotionEv.passed, ...buyEv.passed, ...strongEv.passed, ...normalEv.passed];
+  return {
+    status: "candidate",
+    setupStage: "PROMOTE_CANDIDATE",
+    firstBlocker: "仅人工复核，仍 WAIT/0",
+    nextManualCheck: manualChecks.find((x) => x.trim()) || "人工确认是否需要未来改为 executable",
+    reason: `可晋级观察：${detail}`,
+    reasons: ["observe promotion candidate, manual review only", baseReason, ...passed, detail],
+    manualChecks,
+    traceStatus: "pass",
+    traceDetail: detail
+  };
 }
 
 function routeSetup(
@@ -471,7 +613,9 @@ function decision(
   trace: SignalStep[],
   setupStage = "",
   firstBlocker = "",
-  nextManualCheck = ""
+  nextManualCheck = "",
+  promotionStatus: PromotionStatus = "none",
+  promotionReason = ""
 ): Decision {
   const firstTrace = trace.find((x) => x.status === "block") || trace.find((x) => x.status === "wait") || trace.find((x) => x.status === "manual");
   return {
@@ -489,7 +633,9 @@ function decision(
     setup_type: st.setup_type,
     setup_stage: setupStage || firstTrace?.label || "-",
     first_blocker: firstBlocker || firstTrace?.detail || reasons[0] || "-",
-    next_manual_check: nextManualCheck || manualChecks.find((x) => x.trim()) || st.watch_points.find((x) => x.trim()) || "-"
+    next_manual_check: nextManualCheck || manualChecks.find((x) => x.trim()) || st.watch_points.find((x) => x.trim()) || "-",
+    promotion_status: promotionStatus,
+    promotion_reason: promotionReason || "-"
   };
 }
 

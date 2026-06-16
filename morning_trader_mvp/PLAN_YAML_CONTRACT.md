@@ -32,6 +32,7 @@
 8. 最后只输出 YAML，不要输出代码块标记。
 9. `human_action_summary.priority_next_morning` 必须只包含 `category: executable` 的股票，数量 3—6；没有 executable 时允许空列表。
 10. `stocks` 仍然最多 12 只，但它是核心宇宙，不等于全部可交易；benchmark/observe/forbidden 不得进入早盘优先队列。
+11. `category: observe` 可以包含 `promotion_conditions: []`，只表示“可晋级观察/人工复核”条件；它不改变 category，不赋予交易权限，不得进入 `priority_next_morning`，也不得把动作写成 BUY。
 ```
 
 ## v0.3 额外约束：不要依赖 AKShare
@@ -55,3 +56,4 @@ name: "生益科技"
 6. 每只股票必须有 `code`；如果没有，必须能在 `config/symbol_aliases.yaml` 里找到。
 7. 如果输出 1.2 可交易字段，`category: executable` 的 `setup_type` 只能使用 `low_absorb`、`weak_to_strong`、`trend_pullback`、`front_switch_board`、`reboard`、`momentum_confirm`；非 executable 可为空，未知形态不要编造。
 8. `entry_zone_low`、`entry_zone_high`、`invalid_price`、`first_reduce_price` 没有原文依据时必须为 `null`，不允许编价格。
+9. 如果输出 1.3 观察晋级字段，`promotion_conditions` 必须是 YAML list；缺少明确晋级路径时输出空列表，并在 `no_trade_reason` 说明只能观察。

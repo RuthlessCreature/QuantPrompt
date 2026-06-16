@@ -664,6 +664,7 @@ function sidePanel(plan: Plan, result: StatusResult): string {
   return `<section class="side-card health"><h2>数据健康</h2>${healthList(result)}</section>
     <section class="side-card heat"><h2>live 热板块</h2>${plateList(result)}</section>
     <section class="side-card priority"><h2>优先队列</h2>${compactList(priorityQueue(plan), 6)}</section>
+    <section class="side-card promotion"><h2>可晋级观察</h2>${promotionCandidateList(decisions)}</section>
     <section class="side-card layers"><h2>交易分层</h2>${categoryLayerList(plan)}</section>
     <section class="side-card danger"><h2>全局禁买</h2>${compactList(marketNoTrade.length ? marketNoTrade : noTrade, 5)}</section>
     <section class="side-card manual"><h2>人工确认</h2>${compactList(manual, 5)}</section>
@@ -705,6 +706,18 @@ function plateList(result: StatusResult): string {
   const plates = result.live.pool?.plates.slice(0, 6) || [];
   if (!plates.length) return '<p class="muted compact-empty">无</p>';
   return `<ul class="plate-list">${plates.map((x) => `<li><b>${esc(x.name)}</b><span class="up-num">${esc(x.limit_up_count)}</span><span class="warn-num">${esc(x.broken_count)}</span><span class="down-num">${esc(x.limit_down_count)}</span></li>`).join("")}</ul>`;
+}
+
+function promotionCandidateList(decisions: Decision[]): string {
+  const candidates = decisions
+    .filter((d) => d.category === "observe" && d.promotion_status === "candidate")
+    .sort((a, b) => a.name.localeCompare(b.name, "zh-CN"));
+  if (!candidates.length) return '<p class="muted compact-empty">无</p>';
+  return `<ul class="promotion-list">${candidates.map((d) => {
+    const reason = d.promotion_reason && d.promotion_reason !== "-" ? d.promotion_reason : d.first_blocker || "仅人工复核，仍 WAIT/0";
+    const manual = d.next_manual_check || "人工确认是否需要未来改为 executable";
+    return `<li title="${esc(reason)}"><b>${esc(d.name)}</b><span>${esc(d.setup_stage || "PROMOTE_CANDIDATE")}</span><small>${esc(reason)}；${esc(manual)}</small></li>`;
+  }).join("")}</ul>`;
 }
 
 function compactList(items: string[], limit: number): string {
@@ -972,5 +985,6 @@ function styleBlock(): string {
 .decision-table-enhanced{min-width:1580px}.decision-table-enhanced th:nth-child(1),.decision-table-enhanced td:nth-child(1){width:78px}.decision-table-enhanced th:nth-child(2),.decision-table-enhanced td:nth-child(2){width:116px}.decision-table-enhanced th:nth-child(3),.decision-table-enhanced td:nth-child(3){width:92px}.decision-table-enhanced th:nth-child(4),.decision-table-enhanced td:nth-child(4){width:94px}.decision-table-enhanced th:nth-child(5),.decision-table-enhanced td:nth-child(5){width:78px}.decision-table-enhanced th:nth-child(6),.decision-table-enhanced td:nth-child(6),.decision-table-enhanced th:nth-child(7),.decision-table-enhanced td:nth-child(7),.decision-table-enhanced th:nth-child(8),.decision-table-enhanced td:nth-child(8),.decision-table-enhanced th:nth-child(9),.decision-table-enhanced td:nth-child(9){width:54px}.decision-table-enhanced th:nth-child(10),.decision-table-enhanced td:nth-child(10){width:82px}.decision-table-enhanced th:nth-child(11),.decision-table-enhanced td:nth-child(11),.decision-table-enhanced th:nth-child(12),.decision-table-enhanced td:nth-child(12){width:104px}.decision-table-enhanced th:nth-child(13),.decision-table-enhanced td:nth-child(13){width:112px}.decision-table-enhanced th:nth-child(14),.decision-table-enhanced td:nth-child(14),.decision-table-enhanced th:nth-child(15),.decision-table-enhanced td:nth-child(15){width:70px}.decision-table-enhanced th:nth-child(16),.decision-table-enhanced td:nth-child(16){width:176px}.decision-table-enhanced th:nth-child(17),.decision-table-enhanced td:nth-child(17){width:112px}.side-card.priority{border-left-color:#c2410c;background:#fff7ed}.side-card.layers{border-left-color:#175cd3;background:#f8fbff}.layer-list{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none}.layer-list li{display:grid;grid-template-columns:58px minmax(0,1fr);gap:6px;align-items:start;margin:0;padding:5px 6px;border:1px solid var(--line-soft);border-radius:6px;background:#fff;line-height:1.2}.layer-list b{font-size:10px;color:var(--gray);white-space:nowrap}.layer-list span{min-width:0;word-break:break-word}.layer-list .layer-executable{border-color:#fca5a5;background:#fff1f0}.layer-list .layer-observe{border-color:#fedf89;background:#fff7d6}.layer-list .layer-benchmark{border-color:#cfd6dd;background:#f8fafc}.layer-list .layer-forbidden{border-color:#fecdca;background:#fff7f6;color:#7a271a}
 .markdown-body blockquote{margin:10px 0;padding:8px 12px;border-left:4px solid var(--blue);background:#eff4ff;color:#344054;border-radius:0 7px 7px 0}
 .date-control-row{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-height:28px}.date-control-row .time{margin:0;padding:3px 7px;border:1px solid var(--line-soft);border-radius:6px;background:#f8fafc;color:#111827;white-space:nowrap}.date-control-row .date-form{margin:0}.dashboard-main.side-collapsed{grid-template-columns:minmax(0,1fr) 42px}.side-panel{overflow:hidden}.side-panel-content{min-height:0;display:flex;flex-direction:column;gap:6px;overflow:auto}.side-toggle{flex:0 0 auto;width:100%;height:24px;border-color:#c7d7fe;background:#eff4ff;color:var(--blue);font-size:11px}.side-panel.collapsed{padding:5px;align-items:center;justify-content:flex-start;overflow:hidden}.side-panel.collapsed .side-panel-content{display:none}.side-panel.collapsed .side-toggle{height:100%;min-height:150px;padding:6px 3px;writing-mode:vertical-rl;text-orientation:mixed}.side-panel.collapsed .side-toggle span{letter-spacing:0}
+.side-card.promotion{border-left-color:#7c3aed;background:#fbfaff}.promotion-list{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none}.promotion-list li{margin:0;padding:5px 6px;border:1px solid #ddd6fe;border-radius:6px;background:#fff;color:var(--text);line-height:1.24}.promotion-list b{display:inline-block;margin-right:6px}.promotion-list span{display:inline-flex;border:1px solid #c4b5fd;border-radius:999px;background:#f5f3ff;color:#5b21b6;padding:1px 5px;font-size:9px;font-weight:950}.promotion-list small{display:block;margin-top:3px;color:#475467;word-break:break-word}.stage-badge.stage-promote-candidate{background:#7c3aed;border-color:#7c3aed;color:#fff}.stage-badge.stage-observe-watch{background:#fff7d6;border-color:#fedf89;color:#713b12}.stage-badge.stage-observe-blocked{background:#fff1f0;border-color:#fecdca;color:#b42318}
 </style>`;
 }

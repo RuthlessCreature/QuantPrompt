@@ -18,12 +18,22 @@ export function normalizeDate(value: string | null | undefined): string {
   throw new Error(`日期格式非法：${raw}，请使用 YYYY-MM-DD 或 YYYYMMDD`);
 }
 
-export function autoPhase(): string {
-  const now = new Date();
-  const hm = now.getHours() * 100 + now.getMinutes();
+export function autoPhase(now = new Date()): string {
+  const hm = shanghaiHourMinute(now);
   if (hm < 930) return "925";
   if (hm < 940) return "935";
   return "intraday";
+}
+
+function shanghaiHourMinute(now: Date): number {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Shanghai",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false
+  }).formatToParts(now);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value || 0);
+  return get("hour") * 100 + get("minute");
 }
 
 export function jsonResponse(data: unknown, status = 200): Response {

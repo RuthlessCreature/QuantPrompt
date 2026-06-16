@@ -1,6 +1,7 @@
 export type Action = "BUY_SMALL" | "BUY_CONFIRM" | "HOLD" | "REDUCE" | "SELL" | "WAIT" | "NO_TRADE";
 export type Category = "executable" | "observe" | "benchmark" | "forbidden";
 export type SetupType = "low_absorb" | "weak_to_strong" | "trend_pullback" | "front_switch_board" | "reboard" | "momentum_confirm" | "unknown";
+export type PromotionStatus = "none" | "candidate" | "watch" | "blocked";
 
 export interface Env {
   PLANS: KVNamespace;
@@ -156,6 +157,7 @@ export interface StockPlan {
   invalid_conditions: string[];
   auction_conditions: Record<string, string[]>;
   intraday_confirm_conditions: Record<string, string[]>;
+  promotion_conditions: string[];
   watch_points: string[];
   missing_fields: string[];
 }
@@ -210,6 +212,8 @@ export interface Decision {
   setup_stage: string;
   first_blocker: string;
   next_manual_check: string;
+  promotion_status: PromotionStatus;
+  promotion_reason: string;
 }
 
 export interface SignalStep {
