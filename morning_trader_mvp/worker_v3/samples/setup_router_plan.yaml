@@ -1,0 +1,188 @@
+date: "2099-01-05"
+source_type: "full_market_review_to_plan"
+version: "1.2"
+market:
+  state: "test"
+  emotion_score: 58
+  risk_level: "medium"
+  cycle_stage: "test"
+  allowed_modes: ["弱转强", "趋势回踩", "确认试错"]
+  forbidden_modes: ["无脑追高"]
+  max_total_position_pct: 35
+  global_no_trade_conditions: ["最高标核按钮"]
+sectors:
+  - name: "AI硬件"
+    status: "current_mainline"
+    rank: 1
+    role: "第一主线"
+    strength: "medium"
+    front_stocks: ["弱转强股份", "前排确认股份"]
+    medium_stocks: ["趋势回踩股份"]
+    benchmark_stocks: ["锚定股份"]
+    confirm_conditions: ["弱转强股份红盘"]
+    fail_conditions: ["锚定股份绿盘"]
+    trade_permission: "confirmed_only"
+    notes: "setup router smoke fixture"
+stocks:
+  - code: "600010"
+    name: "弱转强股份"
+    sector: "AI硬件"
+    category: "executable"
+    role: "主线弱转强候选"
+    setup: "低开分歧后翻红弱转强"
+    setup_type: "weak_to_strong"
+    entry_zone_low: null
+    entry_zone_high: null
+    invalid_price: 9.70
+    first_reduce_price: 10.80
+    allow_trade: true
+    no_trade_reason: ""
+    score: 82
+    max_position_pct: 10
+    auction_conditions:
+      strong: ["红盘"]
+      normal: ["竞价不被核"]
+      weak: ["被核"]
+    intraday_confirm_conditions:
+      buy: ["红盘"]
+      hold: ["站上分时均线"]
+      reduce: []
+      sell: ["高开低走"]
+    invalid_conditions: ["跌破开盘价且无法收回"]
+    action_if:
+      intraday_confirmed: "BUY_CONFIRM"
+      sector_confirmed: "BUY_SMALL"
+    watch_points: ["是否站回开盘价和 VWAP"]
+    missing_fields: []
+  - code: "600011"
+    name: "趋势回踩股份"
+    sector: "AI硬件"
+    category: "executable"
+    role: "趋势中军回踩候选"
+    setup: "趋势回踩入场区"
+    setup_type: "trend_pullback"
+    entry_zone_low: 10.00
+    entry_zone_high: 10.50
+    invalid_price: 9.80
+    first_reduce_price: 11.20
+    allow_trade: true
+    no_trade_reason: ""
+    score: 78
+    max_position_pct: 10
+    auction_conditions:
+      strong: ["红盘"]
+      normal: ["竞价不被核"]
+      weak: ["被核"]
+    intraday_confirm_conditions:
+      buy: ["红盘"]
+      hold: ["承接"]
+      reduce: []
+      sell: ["跌破9.80"]
+    invalid_conditions: ["跌破9.80"]
+    action_if:
+      intraday_confirmed: "BUY_CONFIRM"
+      sector_confirmed: "BUY_SMALL"
+    watch_points: ["只在入场区内考虑"]
+    missing_fields: []
+  - code: "600012"
+    name: "前排确认股份"
+    sector: "AI硬件"
+    category: "executable"
+    role: "前排切换确认"
+    setup: "前排确认后小仓试错"
+    setup_type: "front_switch_board"
+    entry_zone_low: null
+    entry_zone_high: null
+    invalid_price: 11.60
+    first_reduce_price: 13.30
+    allow_trade: true
+    no_trade_reason: ""
+    score: 76
+    max_position_pct: 8
+    auction_conditions:
+      strong: ["红盘"]
+      normal: []
+      weak: ["被核"]
+    intraday_confirm_conditions:
+      buy: ["红盘"]
+      hold: ["承接"]
+      reduce: []
+      sell: ["高开低走"]
+    invalid_conditions: ["炸板扩散"]
+    action_if:
+      intraday_confirmed: "BUY_SMALL"
+      sector_confirmed: "BUY_SMALL"
+    watch_points: ["板块前排是否继续确认"]
+    missing_fields: []
+  - code: "600013"
+    name: "未知股份"
+    sector: "AI硬件"
+    category: "executable"
+    role: "未知形态测试"
+    setup: "原文形态不明确"
+    setup_type: "made_up_setup"
+    entry_zone_low: null
+    entry_zone_high: null
+    invalid_price: null
+    first_reduce_price: null
+    allow_trade: true
+    no_trade_reason: ""
+    score: 50
+    max_position_pct: 5
+    auction_conditions:
+      strong: ["红盘"]
+      normal: []
+      weak: ["被核"]
+    intraday_confirm_conditions:
+      buy: ["红盘"]
+      hold: []
+      reduce: []
+      sell: []
+    invalid_conditions: ["形态不明"]
+    action_if:
+      intraday_confirmed: "BUY_SMALL"
+    watch_points: ["人工确认形态"]
+    missing_fields: ["setup_type"]
+  - code: "600014"
+    name: "锚定股份"
+    sector: "AI硬件"
+    category: "benchmark"
+    role: "板块锚定"
+    setup: "只作强弱锚"
+    setup_type: ""
+    entry_zone_low: null
+    entry_zone_high: null
+    invalid_price: null
+    first_reduce_price: null
+    allow_trade: false
+    no_trade_reason: "只作板块锚定"
+    score: 65
+    max_position_pct: 0
+    auction_conditions:
+      strong: []
+      normal: []
+      weak: []
+    intraday_confirm_conditions:
+      buy: []
+      hold: []
+      reduce: []
+      sell: []
+    invalid_conditions: ["板块走弱"]
+    action_if:
+      intraday_confirmed: "WAIT"
+    watch_points: ["用于确认板块强弱"]
+    missing_fields: []
+human_action_summary:
+  executable: ["弱转强股份", "趋势回踩股份", "前排确认股份", "未知股份"]
+  observe: []
+  benchmark: ["锚定股份"]
+  forbidden: []
+  priority_next_morning: ["弱转强股份", "趋势回踩股份", "前排确认股份", "锚定股份"]
+quality_gate:
+  stock_count: 5
+  has_global_risk_control: true
+  has_sector_confirm_conditions: true
+  has_stock_invalid_conditions: true
+  has_position_limits: true
+  has_no_trade_reasons: true
+  yaml_ready_for_python: true

@@ -1,5 +1,6 @@
 export type Action = "BUY_SMALL" | "BUY_CONFIRM" | "HOLD" | "REDUCE" | "SELL" | "WAIT" | "NO_TRADE";
 export type Category = "executable" | "observe" | "benchmark" | "forbidden";
+export type SetupType = "low_absorb" | "weak_to_strong" | "trend_pullback" | "front_switch_board" | "reboard" | "momentum_confirm" | "unknown";
 
 export interface Env {
   PLANS: KVNamespace;
@@ -142,7 +143,7 @@ export interface StockPlan {
   category: Category;
   role: string;
   setup: string;
-  setup_type: string;
+  setup_type: SetupType;
   entry_zone_low: number | null;
   entry_zone_high: number | null;
   invalid_price: number | null;
@@ -205,6 +206,10 @@ export interface Decision {
   manual_checks: string[];
   quote: Quote | null;
   trace: SignalStep[];
+  setup_type: SetupType;
+  setup_stage: string;
+  first_blocker: string;
+  next_manual_check: string;
 }
 
 export interface SignalStep {

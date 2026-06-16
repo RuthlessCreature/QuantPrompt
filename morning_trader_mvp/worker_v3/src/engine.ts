@@ -1,10 +1,20 @@
 import { buildSectorContext, evalConditions, type EvalResult, type SectorContext } from "./conditions";
-import type { Action, Decision, LiveSnapshot, Plan, PoolSnapshot, Quote, SectorPlan, SignalStep, StockLiveContext, StockPlan } from "./types";
+import type { Action, Decision, LiveSnapshot, Plan, PoolSnapshot, Quote, SectorPlan, SetupType, SignalStep, StockLiveContext, StockPlan } from "./types";
 import { highOpenLowGo, isNuke, isRed, namesMatch, quoteOpenGapPct } from "./util";
 
 const ACTIONS = new Set<Action>(["BUY_SMALL", "BUY_CONFIRM", "HOLD", "REDUCE", "SELL", "WAIT", "NO_TRADE"]);
 const LIVE_BUY_RISK = new Set(["limit_down", "limit_up", "broken"]);
 const LIVE_OK_RISK = new Set(["hot", "warm", "neutral"]);
+
+interface SetupRouteResult {
+  action: Action;
+  positionPct: number;
+  reasons: string[];
+  manualChecks: string[];
+  setupStage: string;
+  firstBlocker: string;
+  nextManualCheck: string;
+}
 
 export function runRuleEngine(plan: Plan, quotesByName: Record<string, Quote>, phase: string, live: LiveSnapshot | null = null): Decision[] {
   const sectorByName = Object.fromEntries(plan.sectors.map((s) => [s.name, s]));
@@ -164,32 +174,207 @@ function decideStock(
     return decision(q.code, st, "WAIT", 0, ["sector not confirmed, keep waiting", ...confirmReasons], warnings, [...manual, ...st.watch_points], q, trace);
   }
 
-  const pressure = buyPressure(q, buyEv, strongEv, normalEv, liveCtx, live);
-  push("low_absorb", pressure.ok ? "pass" : "wait", pressure.detail);
-
-  if (phase === "925") {
+  const routed = routeSetup(st, q, phase, liveCtx, live, buyEv, strongEv, normalEv, confirmReasons);
+  push("setup_route", "pass", `setup_type=${st.setup_type}`);
+  push("setup_stage", routed.action.startsWith("BUY") ? "pass" : routed.action === "NO_TRADE" ? "block" : "wait", `${routed.setupStage}: ${routed.firstBlocker}`);
+  if (routed.action.startsWith("BUY")) {
+    push("phase", "pass", phase === "935" ? "935 small test only" : "intraday setup route allowed");
+  } else if (phase === "925") {
     push("phase", "wait", "925 observe only");
-    return decision(q.code, st, "WAIT", 0, ["925 observe only, wait for 9:30-9:35 liquidity", ...confirmReasons, ...strongEv.passed], warnings, [...manual, ...st.watch_points], q, trace);
+  }
+  return decision(q.code, st, routed.action, routed.positionPct, routed.reasons, warnings, [...manual, ...routed.manualChecks, ...st.watch_points], q, trace, routed.setupStage, routed.firstBlocker, routed.nextManualCheck);
+}
+
+function routeSetup(
+  st: StockPlan,
+  q: Quote,
+  phase: string,
+  liveCtx: StockLiveContext | null,
+  live: LiveSnapshot | null,
+  buyEv: EvalResult,
+  strongEv: EvalResult,
+  normalEv: EvalResult,
+  confirmReasons: string[]
+): SetupRouteResult {
+  if (phase === "925") {
+    return setupResult("WAIT", 0, "925_WAIT", "9:25 只观察，不给买点", ["925 observe only, wait for 9:30-9:35 liquidity", ...confirmReasons, ...strongEv.passed], ["等 9:30-9:35 成交和承接"]);
   }
 
-  if (pressure.ok) {
-    const configured = st.action_if.intraday_confirmed || st.action_if.sector_confirmed || "BUY_SMALL";
-    let action: Action = ACTIONS.has(configured) ? configured : "BUY_SMALL";
-    let pos = 0;
-    const richConfirm = pressure.confirmable && ((buyEv.pass_ratio >= 0.5 && buyEv.passed.length > 0) || (strongEv.pass_ratio >= 0.5 && strongEv.passed.length > 0) || pressure.liveConfirm);
-    const phaseCap = phase === "935" ? 5 : 10;
+  switch (st.setup_type) {
+    case "weak_to_strong":
+      return routeWeakToStrong(st, q, phase, liveCtx, live, buyEv, strongEv, normalEv, confirmReasons);
+    case "trend_pullback":
+      return routeTrendPullback(st, q, phase, liveCtx, live, buyEv, strongEv, normalEv, confirmReasons);
+    case "front_switch_board":
+    case "reboard":
+    case "momentum_confirm":
+      return routeConfirmationSetup(st.setup_type, st, q, phase, liveCtx, live, buyEv, strongEv, normalEv, confirmReasons);
+    case "low_absorb":
+      return routeLowAbsorb(st, q, phase, liveCtx, live, buyEv, strongEv, normalEv, confirmReasons);
+    case "unknown":
+    default:
+      return setupResult("WAIT", 0, "UNKNOWN_SETUP", "未知 setup_type，不自动给买点", ["unknown setup_type, manual confirmation required"], ["人工确认设置类型"]);
+  }
+}
 
-    if (action === "BUY_CONFIRM" && phase === "intraday" && richConfirm) {
-      pos = Math.min(st.max_position_pct, 15);
-    } else if (action.startsWith("BUY")) {
-      action = "BUY_SMALL";
-      pos = Math.min(st.max_position_pct, phaseCap);
-    }
-    push("phase", "pass", phase === "935" ? `935 small test only, cap=${phaseCap}%` : `intraday buy allowed, cap=${action === "BUY_CONFIRM" ? 15 : phaseCap}%`);
-    return decision(q.code, st, action, pos, ["sector confirmed + live low-absorb gate passed", ...confirmReasons, ...buyEv.passed, ...strongEv.passed, pressure.reason], warnings, [...manual, ...st.watch_points], q, trace);
+function routeLowAbsorb(
+  st: StockPlan,
+  q: Quote,
+  phase: string,
+  liveCtx: StockLiveContext | null,
+  live: LiveSnapshot | null,
+  buyEv: EvalResult,
+  strongEv: EvalResult,
+  normalEv: EvalResult,
+  confirmReasons: string[]
+): SetupRouteResult {
+  const pressure = buyPressure(q, buyEv, strongEv, normalEv, liveCtx, live);
+  if (!pressure.ok) {
+    return setupResult("WAIT", 0, "WAIT_LOW", pressure.detail, ["buy point not ready", pressure.detail], ["等支撑/VWAP/承接同时出现"]);
   }
 
-  return decision(q.code, st, "WAIT", 0, ["buy point not ready", pressure.detail], warnings, [...manual, ...st.watch_points], q, trace);
+  const configured = st.action_if.intraday_confirmed || st.action_if.sector_confirmed || "BUY_SMALL";
+  let action: Action = ACTIONS.has(configured) ? configured : "BUY_SMALL";
+  const richConfirm = pressure.confirmable && ((buyEv.pass_ratio >= 0.5 && buyEv.passed.length > 0) || (strongEv.pass_ratio >= 0.5 && strongEv.passed.length > 0) || pressure.liveConfirm);
+  const phaseCap = phase === "935" ? 5 : 10;
+  let pos = Math.min(st.max_position_pct, phaseCap);
+
+  if (action === "BUY_CONFIRM" && phase === "intraday" && richConfirm) {
+    pos = Math.min(st.max_position_pct, 15);
+  } else if (action.startsWith("BUY")) {
+    action = "BUY_SMALL";
+  }
+  return setupResult(action, pos, action === "BUY_CONFIRM" ? "CONFIRM" : "BUY_TEST", pressure.reason, ["sector confirmed + live low-absorb gate passed", ...confirmReasons, ...buyEv.passed, ...strongEv.passed, pressure.reason], ["确认不追高，破 VWAP/支撑即撤"]);
+}
+
+function routeWeakToStrong(
+  st: StockPlan,
+  q: Quote,
+  phase: string,
+  liveCtx: StockLiveContext | null,
+  live: LiveSnapshot | null,
+  buyEv: EvalResult,
+  strongEv: EvalResult,
+  normalEv: EvalResult,
+  confirmReasons: string[]
+): SetupRouteResult {
+  const gate = liveBuyGate(q, live);
+  const pct = q.pct_chg ?? null;
+  const gap = quoteOpenGapPct(q);
+  const aboveOpen = q.price !== null && q.open !== null && q.price >= q.open * 0.998;
+  const recovered = (pct !== null && pct >= 0) || aboveOpen;
+  const notTooWeak = pct === null || pct >= -1.8;
+  const machineBuy = buyEv.pass_ratio >= 0.3 && buyEv.passed.length > 0;
+  const auctionOk = strongEv.pass_ratio >= 0.5 && strongEv.passed.length > 0 || normalEv.pass_ratio >= 0.5 && normalEv.passed.length > 0;
+  const liveSupport = Boolean(liveCtx && (liveCtx.above_vwap || liveCtx.minute_bias_pct !== null && liveCtx.minute_bias_pct >= -0.6));
+  const ok = gate.ok && notTooWeak && (recovered || machineBuy || auctionOk || liveSupport);
+  const detail = `pool=${gate.detail} recovered=${recovered ? "Y" : "N"} above_open=${aboveOpen ? "Y" : "N"} not_weak=${notTooWeak ? "Y" : "N"} buy=${ratioText(buyEv)} strong=${ratioText(strongEv)} normal=${ratioText(normalEv)} pct=${fmtPct(pct)} gap=${fmtPct(gap)}`;
+
+  if (!ok) return setupResult("WAIT", 0, "WAIT_TURN", detail, ["weak-to-strong confirmation not ready", detail], ["等翻红/站回开盘价/站上 VWAP"]);
+
+  const richConfirm = phase === "intraday" && recovered && (machineBuy || auctionOk) && pct !== null && pct >= 0.5;
+  const action: Action = richConfirm ? "BUY_CONFIRM" : "BUY_SMALL";
+  const cap = phase === "935" ? 5 : richConfirm ? 12 : 8;
+  return setupResult(action, Math.min(st.max_position_pct, cap), richConfirm ? "CONFIRM" : "BUY_TEST", "weak-to-strong route confirmed", ["sector confirmed + weak-to-strong route passed", ...confirmReasons, ...buyEv.passed, ...strongEv.passed], ["确认回落不破开盘价/VWAP"]);
+}
+
+function routeTrendPullback(
+  st: StockPlan,
+  q: Quote,
+  phase: string,
+  liveCtx: StockLiveContext | null,
+  live: LiveSnapshot | null,
+  buyEv: EvalResult,
+  strongEv: EvalResult,
+  normalEv: EvalResult,
+  confirmReasons: string[]
+): SetupRouteResult {
+  const price = q.price;
+  if (price !== null && st.invalid_price !== null && price <= st.invalid_price) {
+    return setupResult("NO_TRADE", 0, "INVALID", `price=${fmtNum(price)} <= invalid=${fmtNum(st.invalid_price)}`, ["trend pullback invalid price broken"], ["不买，等待重新站回失效价"]);
+  }
+
+  const gate = liveBuyGate(q, live);
+  const low = st.entry_zone_low !== null && st.entry_zone_high !== null ? Math.min(st.entry_zone_low, st.entry_zone_high) : null;
+  const high = st.entry_zone_low !== null && st.entry_zone_high !== null ? Math.max(st.entry_zone_low, st.entry_zone_high) : null;
+  const hasZone = low !== null && high !== null;
+  const insideZone = price !== null && low !== null && high !== null && price >= low && price <= high;
+  const nearZone = price !== null && low !== null && high !== null && price >= low * 0.985 && price <= high * 1.015;
+  const supportOk = Boolean(liveCtx && (liveCtx.near_support || liveCtx.above_vwap));
+  const machineBuy = buyEv.pass_ratio >= 0.3 && buyEv.passed.length > 0 || strongEv.pass_ratio >= 0.5 && strongEv.passed.length > 0 || normalEv.pass_ratio >= 0.5 && normalEv.passed.length > 0;
+  const ok = gate.ok && (hasZone ? insideZone : supportOk) && (machineBuy || supportOk || insideZone);
+  const detail = hasZone
+    ? `zone=${fmtNum(low)}-${fmtNum(high)} price=${fmtNum(price)} inside=${insideZone ? "Y" : "N"} near=${nearZone ? "Y" : "N"} pool=${gate.detail}`
+    : `missing entry_zone support=${supportOk ? "Y" : "N"} buy=${ratioText(buyEv)} pool=${gate.detail}`;
+
+  if (!ok) {
+    const stage = hasZone && nearZone ? "WAIT_CONFIRM" : "WAIT_ENTRY";
+    const blocker = hasZone ? detail : "缺少计划入场区，必须人工确认趋势回踩";
+    return setupResult("WAIT", 0, stage, blocker, ["trend pullback entry not ready", detail], [hasZone ? "等进入区间并站稳" : "补充入场区或确认支撑/VWAP"]);
+  }
+
+  const richConfirm = phase === "intraday" && machineBuy && (insideZone || supportOk);
+  const action: Action = richConfirm ? "BUY_CONFIRM" : "BUY_SMALL";
+  const cap = phase === "935" ? 5 : richConfirm ? 12 : 8;
+  return setupResult(action, Math.min(st.max_position_pct, cap), insideZone ? "ENTER_ZONE" : "SUPPORT_CONFIRM", detail, ["sector confirmed + trend pullback route passed", ...confirmReasons, ...buyEv.passed, ...strongEv.passed], ["破入场区/失效价撤，不追区间上沿外"]);
+}
+
+function routeConfirmationSetup(
+  setupType: SetupType,
+  st: StockPlan,
+  q: Quote,
+  phase: string,
+  liveCtx: StockLiveContext | null,
+  live: LiveSnapshot | null,
+  buyEv: EvalResult,
+  strongEv: EvalResult,
+  normalEv: EvalResult,
+  confirmReasons: string[]
+): SetupRouteResult {
+  const gate = liveBuyGate(q, live);
+  const pct = q.pct_chg ?? null;
+  const poolKind = stockPoolKind(q, live?.pool || null);
+  const red = isRed(q);
+  const machineBuy = buyEv.pass_ratio >= 0.3 && buyEv.passed.length > 0;
+  const auctionOk = strongEv.pass_ratio >= 0.5 && strongEv.passed.length > 0 || normalEv.pass_ratio >= 0.5 && normalEv.passed.length > 0;
+  const aboveVwap = liveCtx?.above_vwap === true;
+  const tooHot = pct !== null && pct > 6.8 && poolKind !== "limit_up";
+  const boardConfirm = poolKind === "limit_up" || red && aboveVwap || machineBuy || auctionOk;
+  const ok = gate.ok && boardConfirm && !tooHot;
+  const detail = `setup=${setupType} pool=${gate.detail} pool_kind=${poolKind || "none"} board_confirm=${boardConfirm ? "Y" : "N"} above_vwap=${aboveVwap ? "Y" : "N"} too_hot=${tooHot ? "Y" : "N"} pct=${fmtPct(pct)}`;
+
+  if (!ok) {
+    return setupResult("WAIT", 0, tooHot ? "NO_CHASE" : "WAIT_CONFIRM", detail, [`${setupType} confirmation not ready`, detail], ["等板块/分时确认，不追高"]);
+  }
+
+  const richConfirm = phase === "intraday" && (poolKind === "limit_up" || machineBuy && red && aboveVwap);
+  const action: Action = richConfirm ? "BUY_CONFIRM" : "BUY_SMALL";
+  const cap = phase === "935" ? 3 : richConfirm ? 8 : 5;
+  return setupResult(action, Math.min(st.max_position_pct, cap), richConfirm ? "CONFIRM" : "BUY_TEST", detail, [`sector confirmed + ${setupType} route passed`, ...confirmReasons, ...buyEv.passed, ...strongEv.passed], ["确认封板/回封/承接，炸板扩散则撤"]);
+}
+
+function setupResult(action: Action, positionPct: number, setupStage: string, firstBlocker: string, reasons: string[], manualChecks: string[]): SetupRouteResult {
+  return {
+    action,
+    positionPct,
+    reasons,
+    manualChecks,
+    setupStage,
+    firstBlocker,
+    nextManualCheck: manualChecks.find((x) => x.trim()) || "-"
+  };
+}
+
+function liveBuyGate(q: Quote, live: LiveSnapshot | null): { ok: boolean; detail: string } {
+  const poolKind = stockPoolKind(q, live?.pool || null);
+  const poolRisk = live?.pool?.risk_level || "unknown";
+  const poolHealthy = Boolean(live?.pool && live.pool.realtime && livePoolHealthOk(live));
+  const poolOk = poolHealthy && LIVE_OK_RISK.has(poolRisk);
+  const poolStockOk = !LIVE_BUY_RISK.has(poolKind);
+  return {
+    ok: poolOk && poolStockOk,
+    detail: `${poolOk ? "Y" : "N"}(${live?.pool?.source_label || "none"}/${poolRisk}) stock=${poolKind || "none"}`
+  };
 }
 
 function buyPressure(
@@ -274,7 +459,21 @@ function cleanCode(code: string | null): string {
   return digits ? digits.padStart(6, "0") : "";
 }
 
-function decision(code: string | null, st: StockPlan, action: Action, positionPct: number, reasons: string[], warnings: string[], manualChecks: string[], quote: Quote | null, trace: SignalStep[]): Decision {
+function decision(
+  code: string | null,
+  st: StockPlan,
+  action: Action,
+  positionPct: number,
+  reasons: string[],
+  warnings: string[],
+  manualChecks: string[],
+  quote: Quote | null,
+  trace: SignalStep[],
+  setupStage = "",
+  firstBlocker = "",
+  nextManualCheck = ""
+): Decision {
+  const firstTrace = trace.find((x) => x.status === "block") || trace.find((x) => x.status === "wait") || trace.find((x) => x.status === "manual");
   return {
     code,
     name: st.name,
@@ -286,7 +485,11 @@ function decision(code: string | null, st: StockPlan, action: Action, positionPc
     warnings,
     manual_checks: manualChecks,
     quote,
-    trace
+    trace,
+    setup_type: st.setup_type,
+    setup_stage: setupStage || firstTrace?.label || "-",
+    first_blocker: firstBlocker || firstTrace?.detail || reasons[0] || "-",
+    next_manual_check: nextManualCheck || manualChecks.find((x) => x.trim()) || st.watch_points.find((x) => x.trim()) || "-"
   };
 }
 

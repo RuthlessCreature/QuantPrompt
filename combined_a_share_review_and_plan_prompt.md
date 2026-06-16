@@ -753,7 +753,7 @@ D级：
    - forbidden：禁止交易
 9. 输出一个 3—6 只的 `human_action_summary.priority_next_morning` 早盘优先队列，只能放 executable 股票；没有 executable 时必须为空。
 10. 每只 executable 股票如果原文提供足够依据，必须给出机器可读交易字段：
-   - setup_type：只能用 low_absorb / weak_to_strong / reboard / trend_pullback / front_switch_board / no_trade
+   - setup_type：executable 只能用 low_absorb / weak_to_strong / trend_pullback / front_switch_board / reboard / momentum_confirm；非 executable 可为空
    - entry_zone_low：入场区下沿，没有明确价格时为 null
    - entry_zone_high：入场区上沿，没有明确价格时为 null
    - invalid_price：失效价，没有明确价格时为 null
@@ -1064,7 +1064,7 @@ NO_TRADE
 每只非 executable 股票 max_position_pct 必须为 0。
 每只 forbidden 股票必须有 no_trade_reason。
 priority_next_morning 必须只包含 executable 股票，数量 3—6；如果没有 executable，可以为空。
-setup_type 只能使用：low_absorb、weak_to_strong、reboard、trend_pullback、front_switch_board、no_trade。
+setup_type：executable 只能使用 low_absorb、weak_to_strong、trend_pullback、front_switch_board、reboard、momentum_confirm；非 executable 可为空。未知形态不要编造，必须降为 observe 或写入 missing_fields。
 entry_zone_low、entry_zone_high、invalid_price、first_reduce_price 没有原文依据时必须为 null，不允许根据实时行情或想象补价。
 不允许出现“关注、留意、谨慎参与、看情况、择机”等模糊词。
 如果无法形成可执行计划，必须把 yaml_ready_for_python 设置为 false，并在 missing_fields 中说明原因。

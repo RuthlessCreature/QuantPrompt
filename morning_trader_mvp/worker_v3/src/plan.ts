@@ -1,9 +1,10 @@
 import { parse } from "yaml";
-import type { Action, Category, HumanActionSummary, Plan, SectorPlan, StockPlan } from "./types";
+import type { Action, Category, HumanActionSummary, Plan, SectorPlan, SetupType, StockPlan } from "./types";
 import { toNumber } from "./util";
 
 const ACTIONS = new Set<Action>(["BUY_SMALL", "BUY_CONFIRM", "HOLD", "REDUCE", "SELL", "WAIT", "NO_TRADE"]);
 const CATEGORIES = new Set<Category>(["executable", "observe", "benchmark", "forbidden"]);
+const SETUP_TYPES = new Set<SetupType>(["low_absorb", "weak_to_strong", "trend_pullback", "front_switch_board", "reboard", "momentum_confirm", "unknown"]);
 
 export function extractYamlText(text: string): string {
   let raw = String(text || "").trim();
@@ -54,15 +55,16 @@ export function dictToPlan(data: Record<string, unknown>): Plan {
         const action = sanitizeAction(v);
         if (action) action_if[String(k)] = action;
       }
+      const category = categoryOf(st.category);
       return {
         raw: st,
         code: noneOrCode(st.code),
         name: str(st.name),
         sector: str(st.sector),
-        category: categoryOf(st.category),
+        category,
         role: str(st.role),
         setup: str(st.setup),
-        setup_type: str(st.setup_type),
+        setup_type: setupTypeOf(st.setup_type, category),
         entry_zone_low: toNumber(st.entry_zone_low),
         entry_zone_high: toNumber(st.entry_zone_high),
         invalid_price: toNumber(st.invalid_price),
@@ -157,4 +159,10 @@ function sanitizeAction(value: unknown): Action | null {
 function categoryOf(value: unknown): Category {
   const raw = String(value || "observe") as Category;
   return CATEGORIES.has(raw) ? raw : "observe";
+}
+
+function setupTypeOf(value: unknown, category: Category): SetupType {
+  const raw = String(value ?? "").trim() as SetupType;
+  if (!raw) return category === "executable" ? "low_absorb" : "unknown";
+  return SETUP_TYPES.has(raw) ? raw : "unknown";
 }

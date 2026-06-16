@@ -53,5 +53,5 @@ name: "生益科技"
 4. 每只股票 `action_if` 只使用动作枚举。
 5. 每只 executable 股票有仓位上限。
 6. 每只股票必须有 `code`；如果没有，必须能在 `config/symbol_aliases.yaml` 里找到。
-7. 如果输出 1.1 可交易字段，`setup_type` 只能使用 `low_absorb`、`weak_to_strong`、`reboard`、`trend_pullback`、`front_switch_board`、`no_trade`。
+7. 如果输出 1.2 可交易字段，`category: executable` 的 `setup_type` 只能使用 `low_absorb`、`weak_to_strong`、`trend_pullback`、`front_switch_board`、`reboard`、`momentum_confirm`；非 executable 可为空，未知形态不要编造。
 8. `entry_zone_low`、`entry_zone_high`、`invalid_price`、`first_reduce_price` 没有原文依据时必须为 `null`，不允许编价格。

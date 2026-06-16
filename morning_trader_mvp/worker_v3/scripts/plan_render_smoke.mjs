@@ -6,170 +6,161 @@ import { join } from "node:path";
 
 const tmp = await mkdtemp(join(tmpdir(), "worker-v3-smoke-"));
 const require = createRequire(import.meta.url);
+const cwd = process.cwd().replaceAll("\\", "\\\\");
 
 try {
   const entry = join(tmp, "entry.ts");
   const outfile = join(tmp, "bundle.cjs");
   await writeFile(entry, `
     import { readFileSync } from "node:fs";
-    import { parsePlanYaml } from "${process.cwd().replaceAll("\\", "\\\\")}/src/plan.ts";
-    import { renderDashboard } from "${process.cwd().replaceAll("\\", "\\\\")}/src/render.ts";
+    import { runRuleEngine } from "${cwd}/src/engine.ts";
+    import { parsePlanYaml } from "${cwd}/src/plan.ts";
+    import { renderDashboard } from "${cwd}/src/render.ts";
 
-    const oldYaml = readFileSync("${process.cwd().replaceAll("\\", "\\\\")}/../samples/sample_plan.yaml", "utf8");
+    function quote(code, name, price, pct, open, prevClose, high, low) {
+      return {
+        code,
+        name,
+        price,
+        pct_chg: pct,
+        open,
+        prev_close: prevClose,
+        high,
+        low,
+        amount: 100000000,
+        volume: 1000000,
+        turnover: 3.2,
+        volume_ratio: 1.4,
+        source: "smoke"
+      };
+    }
+
+    function poolStock(q) {
+      return {
+        code: q.code,
+        name: q.name,
+        pct_chg: q.pct_chg,
+        price: q.price,
+        limit_up_days: 1,
+        board_span_days: 1,
+        board_count: 1,
+        board_label: "首板",
+        break_limit_up_times: 0,
+        first_limit_at: null,
+        last_limit_at: null,
+        last_break_at: null,
+        plates: ["AI硬件"],
+        reason: "smoke"
+      };
+    }
+
+    function stockContext(q, support, vwap, nearSupport = true, aboveVwap = true) {
+      return {
+        name: q.name,
+        code: q.code,
+        quote: q,
+        daily: [
+          { date: "2098-12-29", open: support, close: support * 1.01, high: support * 1.03, low: support * 0.99, volume: 1 },
+          { date: "2098-12-30", open: support, close: support * 1.02, high: support * 1.04, low: support * 0.995, volume: 1 },
+          { date: "2098-12-31", open: support, close: support * 1.015, high: support * 1.035, low: support * 0.998, volume: 1 },
+          { date: "2099-01-04", open: support, close: support * 1.02, high: support * 1.04, low: support, volume: 1 },
+          { date: "2099-01-05", open: q.open, close: q.price, high: q.high, low: q.low, volume: 1 }
+        ],
+        minute: [
+          { time: "09:30", open: q.open, close: q.open, high: q.high, low: q.low, volume: 1, amount: 1 },
+          { time: "09:31", open: q.open, close: q.price, high: q.high, low: q.low, volume: 1, amount: 1 },
+          { time: "09:32", open: q.open, close: q.price, high: q.high, low: q.low, volume: 1, amount: 1 }
+        ],
+        support_price: support,
+        vwap,
+        minute_bias_pct: q.price !== null && vwap ? (q.price / vwap - 1) * 100 : null,
+        near_support: nearSupport,
+        above_vwap: aboveVwap,
+        chasing_risk: false
+      };
+    }
+
+    const oldYaml = readFileSync("${cwd}/../samples/sample_plan.yaml", "utf8");
     const oldPlan = parsePlanYaml(oldYaml);
     if (!oldPlan.stocks.length) throw new Error("old sample did not parse stocks");
     if (oldPlan.stocks[0].entry_zone_low !== null) throw new Error("old sample optional entry_zone_low should default null");
+    if (oldPlan.stocks[0].setup_type !== "low_absorb") throw new Error("old sample should default setup_type to low_absorb");
 
-    const newYaml = \`
-date: "2099-01-02"
-source_type: "full_market_review_to_plan"
-version: "1.1"
-market:
-  state: "test"
-  emotion_score: 55
-  risk_level: "medium"
-  cycle_stage: "test"
-  allowed_modes: ["趋势低吸"]
-  forbidden_modes: ["追高"]
-  max_total_position_pct: 20
-  global_no_trade_conditions: ["最高标核按钮"]
-  market_confirm_conditions: ["主线中军红盘"]
-  market_fail_conditions: ["炸板扩散"]
-sectors:
-  - name: "AI硬件"
-    status: "current_mainline"
-    rank: 1
-    role: "第一主线"
-    strength: "medium"
-    front_stocks: ["测试股份"]
-    medium_stocks: ["锚定股份"]
-    benchmark_stocks: ["锚定股份"]
-    confirm_conditions: ["测试股份红盘"]
-    fail_conditions: ["锚定股份绿盘"]
-    trade_permission: "confirmed_only"
-    notes: ""
-stocks:
-  - code: "600000"
-    name: "测试股份"
-    sector: "AI硬件"
-    category: "executable"
-    role: "主线前排"
-    setup: "趋势低吸"
-    setup_type: "low_absorb"
-    entry_zone_low: 10.20
-    entry_zone_high: 10.60
-    invalid_price: 9.90
-    first_reduce_price: 11.20
-    allow_trade: true
-    no_trade_reason: ""
-    score: 80
-    max_position_pct: 10
-    key_prices:
-      support: [10.20]
-      resistance: [11.20]
-      stop_loss: 9.90
-      strong_weak_line: null
-    auction_conditions:
-      strong: ["红盘"]
-      normal: []
-      weak: ["绿盘"]
-    intraday_confirm_conditions:
-      buy: ["红盘"]
-      hold: []
-      reduce: []
-      sell: []
-    invalid_conditions: ["跌破9.90"]
-    action_if:
-      intraday_confirmed: "BUY_SMALL"
-    watch_points: ["板块助攻"]
-    missing_fields: []
-  - code: "600001"
-    name: "锚定股份"
-    sector: "AI硬件"
-    category: "benchmark"
-    role: "中军锚"
-    setup: "板块强弱对标"
-    setup_type: "no_trade"
-    entry_zone_low: null
-    entry_zone_high: null
-    invalid_price: null
-    first_reduce_price: null
-    allow_trade: false
-    no_trade_reason: "只作板块锚定"
-    score: 60
-    max_position_pct: 0
-    key_prices:
-      support: []
-      resistance: []
-      stop_loss: null
-      strong_weak_line: null
-    auction_conditions:
-      strong: []
-      normal: []
-      weak: []
-    intraday_confirm_conditions:
-      buy: []
-      hold: []
-      reduce: []
-      sell: []
-    invalid_conditions: ["板块走弱"]
-    action_if:
-      intraday_confirmed: "WAIT"
-    watch_points: []
-    missing_fields: []
-human_action_summary:
-  executable: ["测试股份"]
-  observe: []
-  benchmark: ["锚定股份"]
-  forbidden: []
-  priority_next_morning: ["测试股份", "锚定股份"]
-quality_gate:
-  stock_count: 2
-  yaml_ready_for_python: true
-\`;
-    const plan = parsePlanYaml(newYaml);
-    const test = plan.stocks[0];
-    if (test.setup_type !== "low_absorb") throw new Error("setup_type not parsed");
-    if (test.entry_zone_low !== 10.2 || test.entry_zone_high !== 10.6) throw new Error("entry zone not parsed");
-    if (test.invalid_price !== 9.9 || test.first_reduce_price !== 11.2) throw new Error("price levels not parsed");
+    const planYaml = readFileSync("${cwd}/samples/setup_router_plan.yaml", "utf8");
+    const plan = parsePlanYaml(planYaml);
+    const weak = plan.stocks.find((x) => x.name === "弱转强股份");
+    const pullback = plan.stocks.find((x) => x.name === "趋势回踩股份");
+    const unknown = plan.stocks.find((x) => x.name === "未知股份");
+    if (!weak || weak.setup_type !== "weak_to_strong") throw new Error("weak_to_strong setup_type not parsed");
+    if (!pullback || pullback.setup_type !== "trend_pullback") throw new Error("trend_pullback setup_type not parsed");
+    if (!unknown || unknown.setup_type !== "unknown") throw new Error("unknown setup_type not normalized");
+    if (pullback.entry_zone_low !== 10 || pullback.entry_zone_high !== 10.5 || pullback.invalid_price !== 9.8) throw new Error("trend pullback price fields not parsed");
+
+    const quotes = {
+      "弱转强股份": quote("600010", "弱转强股份", 10.2, 1.2, 10.0, 10.08, 10.35, 9.8),
+      "趋势回踩股份": quote("600011", "趋势回踩股份", 10.2, -0.5, 10.1, 10.25, 10.7, 10.0),
+      "前排确认股份": quote("600012", "前排确认股份", 12.5, 3.0, 12.1, 12.14, 12.7, 11.9),
+      "未知股份": quote("600013", "未知股份", 7.2, 1.0, 7.1, 7.13, 7.3, 7.0),
+      "锚定股份": quote("600014", "锚定股份", 9.2, 2.0, 9.0, 9.02, 9.3, 8.9)
+    };
+    const live = {
+      generated_at: "2099-01-05 09:35:00",
+      pool: {
+        source: "eastmoney",
+        source_label: "smoke",
+        realtime: true,
+        date: "2099-01-05",
+        fetched_at: "2099-01-05 09:35:00",
+        limit_up_count: 28,
+        broken_count: 6,
+        limit_down_count: 1,
+        seal_rate: 0.82,
+        broken_rate: 0.18,
+        high_board: 4,
+        emotion_score: 62,
+        risk_level: "warm",
+        limit_up: [],
+        broken: [],
+        limit_down: [],
+        plates: []
+      },
+      fallback_pool: null,
+      health: [{ name: "smoke", ok: true, age_ms: 1, ttl_ms: 1000, detail: "ok" }],
+      stock_context: Object.fromEntries(Object.values(quotes).map((q) => [q.name, stockContext(q, q.name === "趋势回踩股份" ? 10.1 : q.price * 0.985, q.price * 0.995, true, true)])),
+      plan_opportunities: [],
+      radar_opportunities: [],
+      opportunities: []
+    };
+
+    const at925 = runRuleEngine(plan, quotes, "925", live);
+    if (at925.some((d) => d.action.startsWith("BUY"))) throw new Error("925 emitted buy action");
+
+    const at935 = runRuleEngine(plan, quotes, "935", live);
+    const byName = Object.fromEntries(at935.map((d) => [d.name, d]));
+    if (byName["弱转强股份"].action !== "BUY_SMALL") throw new Error("weak_to_strong should route to BUY_SMALL at 935");
+    if (byName["趋势回踩股份"].setup_stage !== "ENTER_ZONE") throw new Error("trend_pullback should enter zone");
+    if (byName["趋势回踩股份"].action !== "BUY_SMALL") throw new Error("trend_pullback should route to BUY_SMALL at 935");
+    if (byName["未知股份"].action.startsWith("BUY")) throw new Error("unknown setup_type should not buy");
+    if (byName["锚定股份"].action.startsWith("BUY")) throw new Error("benchmark should not buy");
+    if (byName["弱转强股份"].trace.find((x) => x.label === "setup_route")?.detail !== "setup_type=weak_to_strong") throw new Error("setup route trace missing for weak_to_strong");
 
     const result = {
       ok: true,
-      generated_at: "2099-01-02 09:35:00",
+      generated_at: "2099-01-05 09:35:00",
       elapsed_ms: 1,
       phase: "935",
-      selected_date: "2099-01-02",
-      plan_date: "2099-01-02",
+      selected_date: "2099-01-05",
+      plan_date: "2099-01-05",
       provider: "smoke",
-      live: {
-        generated_at: "2099-01-02 09:35:00",
-        pool: null,
-        fallback_pool: null,
-        health: [],
-        stock_context: {},
-        plan_opportunities: [],
-        radar_opportunities: [],
-        opportunities: []
-      },
-      decisions: plan.stocks.map((st) => ({
-        code: st.code,
-        name: st.name,
-        sector: st.sector,
-        category: st.category,
-        action: st.category === "executable" ? "WAIT" : "WAIT",
-        position_pct: 0,
-        reasons: ["smoke"],
-        warnings: [],
-        manual_checks: st.watch_points,
-        quote: { code: st.code || "", name: st.name, price: 10.4, pct_chg: 1.2, open: 10.3, prev_close: 10.28, high: 10.6, low: 10.1, amount: null, volume: null, turnover: null, volume_ratio: null, source: "smoke" },
-        trace: [{ label: "smoke", status: "wait", detail: "render" }]
-      }))
+      live,
+      decisions: at935
     };
     const html = renderDashboard(result, plan, 5);
-    for (const needle of ["设置", "入场区", "失效", "减仓", "优先队列", "交易分层", "10.20-10.60", "9.90", "11.20"]) {
+    for (const needle of ["路由", "阶段", "首阻断", "人工", "weak_to_strong", "trend_pullback", "ENTER_ZONE", "优先队列", "交易分层", "10.00-10.50", "9.80", "11.20"]) {
       if (!html.includes(needle)) throw new Error("render missing " + needle);
     }
-    if (html.includes("锚定股份</li>") && html.includes("优先队列")) throw new Error("benchmark leaked into priority queue");
+    const prioritySection = html.slice(html.indexOf("优先队列"), html.indexOf("交易分层"));
+    if (prioritySection.includes("锚定股份")) throw new Error("benchmark leaked into priority queue");
   `);
 
   await build({
@@ -182,7 +173,7 @@ quality_gate:
     logLevel: "silent"
   });
   require(outfile);
-  console.log("smoke PASS: old/new YAML parse and dashboard render");
+  console.log("smoke PASS: setup router, old YAML, category safety, and dashboard render");
 } finally {
   await rm(tmp, { recursive: true, force: true });
 }

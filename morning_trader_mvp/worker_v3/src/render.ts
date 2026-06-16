@@ -360,7 +360,7 @@ function enhancedDecisionTable(
   const oppByName = new Map(opportunities.map((x) => [x.name, x]));
   const stockByName = new Map(plan.stocks.map((x) => [x.name, x]));
   return `<table class="decision-table decision-table-enhanced">
-    <thead><tr><th>动作</th><th>标的</th><th>设置</th><th>板块</th><th>板态</th><th>价格</th><th>涨跌</th><th>Gap</th><th>仓位</th><th>买点</th><th>入场区</th><th>低吸区</th><th>VWAP</th><th>失效</th><th>减仓</th><th>卡点</th><th>人工</th></tr></thead>
+    <thead><tr><th>动作</th><th>标的</th><th>路由</th><th>板块</th><th>板态</th><th>价格</th><th>涨跌</th><th>Gap</th><th>仓位</th><th>阶段</th><th>入场区</th><th>低吸区</th><th>VWAP</th><th>失效</th><th>减仓</th><th>首阻断</th><th>人工</th></tr></thead>
     <tbody>${ordered.map((d) => enhancedDecisionRow(d, pool, fallbackPool, contexts[d.name] || null, oppByName.get(d.name) || null, selectedDate, stockByName.get(d.name) || null)).join("")}</tbody>
   </table>`;
 }
@@ -382,6 +382,9 @@ function enhancedDecisionRow(
   const board = planBoardStatus(d, pool, fallbackPool, ctx, selectedDate);
   const buy = buyPointEstimate(d, ctx, opp);
   const setup = setupText(st);
+  const stage = setupStageText(d, buy.stage);
+  const blocker = d.first_blocker || buy.blocker;
+  const nextManual = d.next_manual_check || manual;
   const entry = entryZoneText(st);
   const invalid = priceLevelText(st?.invalid_price ?? null);
   const reduce = priceLevelText(st?.first_reduce_price ?? null);
@@ -395,21 +398,27 @@ function enhancedDecisionRow(
     <td class="num ${signClass(pct)}">${fmtSigned(pct)}%</td>
     <td class="num ${signClass(gap)}">${fmtSigned(gap)}%</td>
     <td class="num">${fmt(d.position_pct)}%</td>
-    <td><span class="stage-badge ${buy.stageClass}" title="${esc(buy.stageTitle)}">${esc(buy.stage)}</span></td>
+    <td><span class="stage-badge ${stage.cls}" title="${esc(stage.title)}">${esc(stage.text)}</span></td>
     <td class="buy-zone" title="${esc(entry.title)}">${esc(entry.text)}</td>
     <td class="buy-zone" title="${esc(buy.zoneTitle)}">${esc(buy.zone)}</td>
     <td class="num ${buy.vwapClass}" title="${esc(buy.vwapTitle)}">${esc(buy.vwap)}</td>
     <td title="${esc(invalid.title || buy.invalidTitle)}">${esc(invalid.text === "-" ? buy.invalid : invalid.text)}</td>
     <td title="${esc(reduce.title)}">${esc(reduce.text)}</td>
-    <td title="${esc(buy.blocker)}">${esc(buy.blocker)}</td>
-    <td title="${esc(manual)}">${esc(manual)}</td>
+    <td title="${esc(blocker)}">${esc(blocker)}</td>
+    <td title="${esc(nextManual)}">${esc(nextManual)}</td>
   </tr>`;
 }
 
 function setupText(st: StockPlan | null): { text: string; title: string } {
   if (!st) return { text: "-", title: "缺少股票计划" };
-  const text = st.setup_type || st.setup || "-";
+  const text = st.setup_type || "-";
   return { text, title: [st.setup_type ? `setup_type=${st.setup_type}` : "", st.setup ? `setup=${st.setup}` : ""].filter(Boolean).join("；") || "原计划未提供设置类型" };
+}
+
+function setupStageText(d: Decision, fallbackStage: string): { text: string; cls: string; title: string } {
+  const stage = d.setup_stage || fallbackStage || "-";
+  const blocker = d.first_blocker || firstText(d.reasons, "-");
+  return { text: stage, cls: stageClass(stage), title: blocker };
 }
 
 function entryZoneText(st: StockPlan | null): { text: string; title: string } {
